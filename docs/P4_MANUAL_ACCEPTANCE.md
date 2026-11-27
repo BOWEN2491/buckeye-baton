@@ -43,6 +43,8 @@ curl.exe -s -H "x-demo-user-id: staff-kevin" http://127.0.0.1:3430/api/invitatio
 
 ## 2. 邀请旅程
 
+注：若种子问题 question-events-shifts 已等待超过 3 天，首检还会给 Alex 一条该问题的 help 邀请（Alex 有共同 tag 的 Finished 经验，不是该项目所有者），属预期行为。
+
 | 步骤 | 操作 | 预期 |
 |---|---|---|
 | 1 | Mia → Inbox → Invitations | 有 “A paused project could use your experience”（Study Room Finder Pilot），原因 “You shared a finished project about maps. This project uses maps too.”，相关项目链接 Campus Map Kiosk，状态 Pending、有到期时间 |

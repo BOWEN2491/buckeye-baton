@@ -116,3 +116,9 @@ In the context of the user authorizing homepage/card interactions before pickup 
 **Supersedes:** The adoption compatibility portion of “Deliver project reflections first and preserve legacy records additively”.
 
 In the context of the user explicitly asking to delete the remaining old adoption implementation, facing old links that still exposed a superseded workflow, we decided for source-project redirects, removal of unused lesson/adoption components and adoption response fields, and HTTP 410 for retired adoption writes, to achieve one project-centered interface, accepting a deliberate compatibility break for obsolete adoption clients while preserving all stored history and inline historical experience.
+
+### Record P4 independent technical acceptance
+**Date:** 2026-11-25 · **Status:** Accepted
+**Files:** docs/P4_ACCEPTANCE.md, docs/P4_MANUAL_ACCEPTANCE.md
+
+In the context of verifying the P4 Inbox and invitations at 372646c, facing only worker self-test evidence, we decided to rerun typecheck, backend tests, build and e2e and add independent API, snapshot and production-runner probes in the worker clone at the user's choice, to achieve the K1–K10 technical acceptance recorded as 10/10 in docs/P4_ACCEPTANCE.md, accepting weaker environment independence, PGlite-only concurrency evidence and seed-age-dependent invitation counts (including Alex's expected help invitation on question-events-shifts after three days), with user product acceptance pending and main and PR #3 still unmerged.

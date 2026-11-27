@@ -4,7 +4,7 @@ OSU project handoffs and team reflections. A hackathon demo connecting students,
 
 Start here: [project overview and current scope](docs/PROJECT_OVERVIEW.md), [collaboration and branch rules](docs/HANDOFF.md), and [teammate design references](design/README.md). The user has authorized PR #1 to become the shared main baseline; redundant frontend/backend preparation branches and checkouts have been removed.
 
-Product update (2026-10-24): main includes P0 browsing/reflections and P1 pickup links, questions, Staff referrals and Mentor workbenches. P2 adds owner-reviewed AI browsing introductions/tags and Staff-visible Awaiting reply counts; commit df5f050 passed [independent local acceptance](docs/P2_ACCEPTANCE.md) and is integrated on codex/p2-integration, pending user product acceptance and main merge. Real PostgreSQL multi-connection behavior and hosted deployment remain unverified; P3–P4 are pending. Independent Lesson/adoption UI stays retired; legacy links redirect to their project, adoption writes return HTTP 410, and stored history is preserved.
+Product update (2026-10-24): main includes P0 browsing/reflections and P1 pickup links, questions, Staff referrals and Mentor workbenches. P2 adds owner-reviewed AI browsing introductions/tags and Staff-visible Awaiting reply counts; commit df5f050 passed [independent local acceptance](docs/P2_ACCEPTANCE.md) and is integrated on codex/p2-integration, pending user product acceptance and main merge. Real PostgreSQL multi-connection behavior and hosted deployment remain unverified; P3 passed user product acceptance. P4 is implemented on codex/p4-implementation (372646c) and passed independent technical acceptance (10/10). User product acceptance is pending for P4. Independent Lesson/adoption UI stays retired; legacy links redirect to their project, adoption writes return HTTP 410, and stored history is preserved.
 
 ## Run locally
 
@@ -53,6 +53,7 @@ Demo identities: Alex (`student-alex`), Mia (`student-mia`), Sarah (`mentor-sara
 - [P1 independent acceptance](docs/P1_ACCEPTANCE.md)
 - [P2 single-agent full-stack task](docs/P2_AGENT_TASK.md) / [P2 contract](docs/P2_CONTRACT.md)
 - [P2 independent acceptance](docs/P2_ACCEPTANCE.md) / [existing real-AI evidence](docs/evidence/P2_REAL_AI_RESULT.md)
+- [P4 report](docs/P4_REPORT.md) / [P4 independent acceptance](docs/P4_ACCEPTANCE.md)
 
 - [MVP and roles](docs/MVP_SPEC.md)
 - [API contract](docs/API_CONTRACT.md)
