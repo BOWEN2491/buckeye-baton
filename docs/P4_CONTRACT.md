@@ -155,6 +155,15 @@ unreadCount = 本人的未读 Activity + 有效 pending 且未读的邀请，不
 - 失败 rollback，无忙循环；记录安全故障摘要及 lastFailureAt，下个 60 秒周期再试；成功更新 lastCompletedAt 并清错误。进程启动、停止、失败恢复与状态接口都要有证据。
 - 不新增外部服务、scheduler 依赖或收费资源；不把 Node timer 描述成 AWS/Amplify/serverless 上已验证的定时服务。未来云端运行方式另行验证，本轮只报告实际环境。
 
+### 9.1 云端修订（2026-11-30，用户确认，见 RELEASE_PLAN.md）
+
+- 本地及任何常驻 Node 进程：上述 runner 规则不变。
+- AWS Amplify 不保留常驻进程，因此云上**不设置** `INVITATION_RUNNER_ENABLED`；改由 EventBridge Scheduler `rate(1 minute)`（FlexibleTimeWindow OFF）直接调用派发 Lambda（`src/server/dispatch-handler.ts`，模板 `infra/dispatch/template.yaml`）。每次调用执行一次原 `dispatchInvitations` 事务；资格、限额、去重、锁与时间来源不变。重叠调用由数据库锁串行，不依赖 Lambda 并发保留。
+- 调度只能由 AWS IAM 角色调用 Lambda，仍**没有**公开派发 HTTP 端点；§7 不变。构建、GET 与浏览器轮询均不派发。
+- 失败时 Lambda 记录 `DISPATCH_FAILED`/lastFailureAt 并以失败结束；不重试，下一分钟自然重试。
+- 接受托管调度及其费用、按分钟的触发精度、以及与 Web 进程独立的启停（`ScheduleState`）。
+- `GET /api/invitations/status` 新增 `mode: 'process' | 'scheduler'`（增量字段）。scheduler 模式下 `enabled` 表示数据库记录的最近一次成功检查在 180 秒内，不代表实时在线。
+
 ## 10. 必须覆盖的边界
 
 通知矩阵各角色、双重身份去重、自发不通知、无效写无通知、事务 rollback；帖子删除预览清除；越权 Inbox/游标/设置/应答；已读持久与不同身份慢响应隔离；同毫秒分页不漏不重。

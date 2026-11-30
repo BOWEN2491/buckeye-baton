@@ -27,6 +27,7 @@ export interface InboxPage { items: InboxItem[]; nextCursor: string | null; unre
 export interface InboxPreferences { automaticInvitations: boolean }
 export interface InterestedHelper { invitationId: string; user: User; acceptedAt: string; matchedTags: string[]; evidence: MatchEvidence[] }
 export interface InvitationRunnerStatus {
+  mode: 'process' | 'scheduler';
   enabled: boolean; intervalSeconds: 60; lastCompletedAt: string | null;
   lastFailureAt: string | null; error: 'DISPATCH_FAILED' | null;
 }

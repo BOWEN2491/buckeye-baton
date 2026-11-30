@@ -229,5 +229,11 @@ export function runnerEnabled() {
 export async function runnerStatus(db: Sql, user: User) {
  role(user, 'staff');
  const row = (await rows(db, `SELECT * FROM invitation_dispatch_state WHERE id='singleton'`))[0];
- return json({ enabled: runnerEnabled(), intervalSeconds: 60, lastCompletedAt: row?.lastCompletedAt ? iso(row.lastCompletedAt) : null, lastFailureAt: row?.lastFailureAt ? iso(row.lastFailureAt) : null, error: row?.error ?? null } satisfies InvitationRunnerStatus);
+ const mode = process.env.INVITATION_DISPATCH_MODE === 'scheduler' ? 'scheduler' : 'process';
+ const lastCompletedAt = row?.lastCompletedAt ? iso(row.lastCompletedAt) : null;
+ const elapsed = mode === 'scheduler' && lastCompletedAt !== null
+  ? (await inboxNow(db)).getTime() - Date.parse(lastCompletedAt)
+  : Infinity;
+ const enabled = mode === 'process' ? runnerEnabled() : elapsed >= 0 && elapsed <= 180_000;
+ return json({ mode, enabled, intervalSeconds: 60, lastCompletedAt, lastFailureAt: row?.lastFailureAt ? iso(row.lastFailureAt) : null, error: row?.error ?? null } satisfies InvitationRunnerStatus);
 }

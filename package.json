@@ -13,7 +13,9 @@
     "test": "tsx --test tests/backend.test.ts",
     "test:backend": "tsx --test tests/backend.test.ts",
     "db:setup": "tsx --env-file=.env.local scripts/db-setup.ts",
+    "db:migrate": "tsx scripts/db-migrate.ts",
     "db:seed": "tsx --env-file=.env.local scripts/db-seed.ts",
+    "db:seed:remote": "tsx scripts/db-seed-remote.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
@@ -31,6 +33,7 @@
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
     "autoprefixer": "^10.4.21",
+    "esbuild": "0.28.2",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.18",
     "tsx": "^4.20.6",

@@ -122,3 +122,9 @@ In the context of the user explicitly asking to delete the remaining old adoptio
 **Files:** docs/P4_ACCEPTANCE.md, docs/P4_MANUAL_ACCEPTANCE.md
 
 In the context of verifying the P4 Inbox and invitations at 372646c, facing only worker self-test evidence, we decided to rerun typecheck, backend tests, build and e2e and add independent API, snapshot and production-runner probes in the worker clone at the user's choice, to achieve the K1–K10 technical acceptance recorded as 10/10 in docs/P4_ACCEPTANCE.md, accepting weaker environment independence, PGlite-only concurrency evidence and seed-age-dependent invitation counts (including Alex's expected help invitation on question-events-shifts after three days), with user product acceptance pending and main and PR #3 still unmerged.
+
+### Dispatch automatic invitations from a scheduled Lambda on AWS Amplify
+**Date:** 2026-11-30 · **Status:** Accepted
+**Files:** docs/P4_CONTRACT.md, docs/RELEASE_PLAN.md, src/server/dispatch-handler.ts, infra/dispatch/template.yaml, amplify.yml
+
+In the context of finishing the project after the hackathon on AWS Amplify (competition credit until 2026-12-24) with Neon PostgreSQL, facing serverless compute that keeps no long-running process for the 60-second runner, we decided for an EventBridge Scheduler that invokes an IAM-only Lambda once per minute running the unchanged locked dispatch transaction, an additive status mode field, build-time .env.production for the database URL, no OpenAI key on the public site, and identity-dependent API responses marked private, no-store, to achieve working automatic invitations without a public dispatch endpoint, accepting minute-level precision, a second deployment unit, hosted scheduling cost after the credit expires, and that the local runner remains for always-on Node processes.

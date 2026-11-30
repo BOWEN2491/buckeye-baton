@@ -5,7 +5,9 @@ import type { User } from '../shared/types';
 // Shared request helpers for API handlers.
 export class ApiFailure extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
 export const fail = (status: number, code: string, message: string): never => { throw new ApiFailure(status,code,message); };
-export const json = (data: unknown, status = 200) => Response.json({data}, {status});
+// API responses depend on the x-demo-user-id identity, so no shared cache (CDN or browser) may reuse them.
+export const noStore = { 'Cache-Control': 'private, no-store' };
+export const json = (data: unknown, status = 200) => Response.json({data}, {status, headers: noStore});
 export async function rows(sql: Sql, query: string, params: unknown[] = []) { return (await sql.query(query, params)).rows as Record<string, any>[]; }
 export async function one(sql: Sql, table: string, id: string) { const row = (await rows(sql, `SELECT * FROM ${table} WHERE id=$1`,[id]))[0]; return row ?? fail(404,'NOT_FOUND','Record not found'); }
 export async function actor(req: Request, sql: Sql): Promise<User> { const id = req.headers.get('x-demo-user-id'); if (!id) fail(401,'UNAUTHENTICATED','Choose a demo identity'); const user = (await rows(sql,'SELECT * FROM users WHERE id=$1',[id]))[0]; return user as User ?? fail(401,'UNAUTHENTICATED','Unknown demo identity'); }
