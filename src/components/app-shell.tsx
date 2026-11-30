@@ -100,7 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener("buckeye-baton:expertise-updated", refresh);
     return () => window.removeEventListener("buckeye-baton:expertise-updated", refresh);
   }, [reloadUsers]);
-  const { data: health } = useResource<{ databaseMode: string }>("/health");
+  const { data: health } = useResource<{ databaseMode: string; aiAnalysis?: boolean }>("/health");
   const [userId, setUserId] = useState("student-mia");
   useEffect(() => {
     setUserId(localStorage.getItem("buckeye-baton-user") || "student-mia");
@@ -175,9 +175,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             <p className="fine-print">
               {health?.databaseMode === "postgres"
-                ? "Connected PostgreSQL"
+                ? "Public demo · fictional data · shared by every visitor"
                 : "Local SQL demo · saved on this machine"}
             </p>
+            {health && health.aiAnalysis === false && (
+              <p className="fine-print">AI analysis is off on this demo. Staff can still refer mentors manually.</p>
+            )}
           </div>
         </aside>
         <main className="main-content" key={userId}>

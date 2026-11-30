@@ -17,7 +17,8 @@
     "db:migrate": "tsx scripts/db-migrate.ts",
     "db:seed": "tsx --env-file=.env.local scripts/db-seed.ts",
     "db:seed:remote": "tsx scripts/db-seed-remote.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:dispatch": "node infra/dispatch/build.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",

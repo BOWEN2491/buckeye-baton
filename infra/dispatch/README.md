@@ -1,22 +1,20 @@
-# Invitation dispatch on AWS
+# Scheduled dispatch on AWS
 
-Run these commands from the repository root with the project dependencies and AWS SAM CLI installed. Set `DATABASE_URL` to the pooled Neon TLS connection URL before running the database commands. Run the seed command to ensure the four fictional demo users and base content.
+Amplify Hosting keeps no long-running Node process, so the local 60-second invitation runner and 5-second AI runner do not run there. Instead an EventBridge Scheduler invokes this Lambda once per minute. Each invocation runs one locked `dispatchInvitations` transaction, then drains up to 10 queued AI analysis jobs (20 s budget). Without an OpenAI key, AI jobs fail fast with `AI_CONFIG_MISSING`.
 
-```sh
-npm run db:migrate
-npm run db:seed:remote
-sam build --template-file infra/dispatch/template.yaml
-sam deploy --guided
-```
-
-Use the stack name `buckeye-baton-dispatch` and select your AWS Region. At the parameter prompts, supply `DatabaseUrl`, leave `ScheduleState` at `DISABLED`, and leave `DatabasePoolMax` at `2`. Allow IAM role creation and decline saving the guided arguments to a configuration file so the connection URL stays out of it. The esbuild entry point is relative to the repository-root `CodeUri`.
-
-In Amplify Hosting, select `WEB_COMPUTE` and set `DATABASE_URL` and `INVITATION_DISPATCH_MODE=scheduler`. Set `DATABASE_POOL_MAX` if the web app needs a pool size other than the default of 5. Leave `INVITATION_RUNNER_ENABLED` unset in Amplify.
-
-Use the same AWS Region for subsequent commands. Enable the schedule after the schema is ready. To disable it, change `ScheduleState=ENABLED` to `ScheduleState=DISABLED` and redeploy.
+Run from the repository root with dependencies installed. `DATABASE_URL` is the pooled Neon TLS URL (`sslmode=verify-full`); never commit it.
 
 ```sh
-sam deploy --stack-name buckeye-baton-dispatch --resolve-s3 --capabilities CAPABILITY_IAM --parameter-overrides ScheduleState=ENABLED
-sam logs --stack-name buckeye-baton-dispatch --name DispatchFunction --tail
-sam delete --stack-name buckeye-baton-dispatch
+npm run db:migrate            # schema only, idempotent
+npm run db:seed:remote        # four fictional demo users and base content
+npm run build:dispatch        # bundles infra/dispatch/.build/dispatch-handler.js
+sam deploy --template-file infra/dispatch/template.yaml --stack-name buckeye-baton-dispatch \
+  --resolve-s3 --capabilities CAPABILITY_IAM \
+  --parameter-overrides DatabaseUrl=... ScheduleState=ENABLED DatabasePoolMax=2
 ```
+
+Do not use `sam build`; the bundle is produced by `build:dispatch`. Pass `DatabaseUrl` only on the command line or interactively (it is `NoEcho`), never in `samconfig.toml`.
+
+Amplify Hosting (WEB_COMPUTE) environment: `DATABASE_URL`, `INVITATION_DISPATCH_MODE=scheduler`, optionally `DATABASE_POOL_MAX`. Leave `INVITATION_RUNNER_ENABLED`, `AI_ANALYSIS_RUNNER_ENABLED` and `OPENAI_*` unset.
+
+Stop the schedule: redeploy with `ScheduleState=DISABLED`. Logs: `sam logs --stack-name buckeye-baton-dispatch --name DispatchFunction --tail`. Remove everything: `sam delete --stack-name buckeye-baton-dispatch`.

@@ -10,8 +10,10 @@ import * as relay from '../src/server/relay';
 import { seed } from '../src/server/seed';
 import { demoUsers } from '../src/shared/fixtures';
 import type { InboxFilter, InboxItem, InboxPage, InvitationItem } from '../src/shared/p4-types';
+import type { Expertise } from '../src/shared/p5-types';
 import type { QuestionThread, RelayProjectDetail } from '../src/shared/relay-types';
-import type { User } from '../src/shared/types';
+import type { Project, User } from '../src/shared/types';
+import { confirmedTopics } from './p5-helpers';
 
 interface Storage extends Sql {
   transaction<T>(run: (sql: Sql) => Promise<T>): Promise<T>;
@@ -141,11 +143,10 @@ beforeEach(async () => {
   if (!schemaCreated) return;
   await a.transaction(async sql => {
     await sql.query(`TRUNCATE inbox_items, inbox_preferences, project_introductions, project_referrals,
-      project_posts, project_questions, project_relations, adoptions, referrals, comments, lessons, projects, users`);
+      project_posts, question_analyses, project_questions, project_relations, ai_jobs, github_source_cache,
+      adoptions, referrals, comments, lessons, projects, users`);
     await sql.query('UPDATE invitation_dispatch_state SET "lastCompletedAt"=NULL, "lastFailureAt"=NULL, error=NULL');
     await seed(sql);
-    await sql.query("UPDATE projects SET tags='[]'::jsonb");
-    await sql.query('UPDATE project_questions SET "createdAt"=clock_timestamp()');
   });
 });
 
@@ -175,16 +176,30 @@ async function data<T>(response: Response, status = 200): Promise<T> {
   return (await response.json()).data;
 }
 
-async function project(id: string, owner: User | string, status: string, tag: string, age = 45) {
-  await a.query(`INSERT INTO projects (id,"ownerId",title,summary,"courseOrClub",term,tags,status,reflection,"createdAt")
-    VALUES ($1,$2,$1,'Fictional project.','OSU','Spring',$3,$4,'{"outcomes":["Shared handoff notes"]}',
-      clock_timestamp() - ($5::int * interval '1 day'))`,
-  [id, typeof owner === 'string' ? owner : owner.id, JSON.stringify([tag]), status, age]);
+// Exercise API routes against the same isolated storage used by the direct service calls.
+async function withStorage<T>(db: Storage, run: () => Promise<T>) {
+  const globals = globalThis as typeof globalThis & { passItOnDb?: Promise<Storage> };
+  const previous = globals.passItOnDb;
+  globals.passItOnDb = Promise.resolve(db);
+  try {
+    return await run();
+  } finally {
+    if (previous === undefined) delete globals.passItOnDb;
+    else globals.passItOnDb = previous;
+  }
 }
 
-async function pickupFixture(id: string, owner = alex, candidate = mia) {
-  await project(`${id}-history`, candidate, 'finished', id);
-  await project(id, owner, 'paused', id);
+async function project(id: string, owner: User | string, status: 'paused' | 'finished', topic: Expertise, age = 45) {
+  await a.query(`INSERT INTO projects (id,"ownerId",title,summary,"courseOrClub",term,status,reflection,"codeUrl","createdAt")
+    VALUES ($1,$2,$1,'Fictional project.','OSU','Spring',$3,'{"outcomes":["Shared handoff notes"]}',$4,
+      clock_timestamp() - ($5::int * interval '1 day'))`,
+  [id, typeof owner === 'string' ? owner : owner.id, status, `https://github.com/example/${id}`, age]);
+  await confirmedTopics(a, id, [topic]);
+}
+
+async function pickupFixture(id: string, owner = alex, candidate = mia, topic: Expertise = 'front-end') {
+  await project(`${id}-history`, candidate, 'finished', topic);
+  await project(id, owner, 'paused', topic);
 }
 
 function ask(db: Storage, title: string, target = projectId, asker = mia) {
@@ -294,7 +309,7 @@ async function dispatchFive() {
   return runs.reduce((sum, run) => sum + run.created, 0);
 }
 
-async function listAll(db: Sql, user: User, filter: InboxFilter, removedMarker?: string): Promise<InboxItem[]> {
+async function listAll(db: Sql, user: User, filter: InboxFilter, expected?: { removedMarker: string; unreadCount: number }): Promise<InboxItem[]> {
   const items: InboxItem[] = [];
   const cursors = new Set<string>();
   let cursor: string | null = null;
@@ -302,11 +317,15 @@ async function listAll(db: Sql, user: User, filter: InboxFilter, removedMarker?:
     const params = new URLSearchParams({ filter, limit: '2' });
     if (cursor) params.set('cursor', cursor);
     const page = await data<InboxPage>(await inbox.listInbox(request(user, `inbox?${params}`), db, user));
-    if (removedMarker) assert.ok(!JSON.stringify(page).includes(removedMarker), `${user.role} ${filter} exposed deleted text`);
+    if (expected) {
+      assert.ok(!JSON.stringify(page).includes(expected.removedMarker), `${user.role} ${filter} exposed deleted text`);
+      assert.equal(page.unreadCount, expected.unreadCount, `${user.role} ${filter} unread count`);
+    }
     assert.ok(page.items.length <= 2);
     items.push(...page.items);
     cursor = page.nextCursor;
     if (cursor) {
+      assert.equal(page.items.length, 2);
       assert.equal(cursor, page.items.at(-1)?.id);
       assert.ok(!cursors.has(cursor), 'Inbox cursor repeated');
       cursors.add(cursor);
@@ -318,7 +337,7 @@ async function listAll(db: Sql, user: User, filter: InboxFilter, removedMarker?:
 
 test('PostgreSQL: two competing dispatches deliver the single-dispatch recipient set', options, async () => {
   await pickupFixture('double-a');
-  await pickupFixture('double-b', mia, alex);
+  await pickupFixture('double-b', mia, alex, 'database');
   const [first, second] = await lockRace(dispatchInvitations, dispatchInvitations);
   assert.deepEqual([first.created, second.created], [2, 0]);
   const persisted = await invitations();
@@ -331,14 +350,14 @@ test('PostgreSQL: two competing dispatches deliver the single-dispatch recipient
 });
 
 test('PostgreSQL: five simultaneous dispatches respect rolling caps and permanent uniqueness', options, async () => {
-  await project('target-cap', alex, 'paused', 'target-cap');
+  await project('target-cap', alex, 'paused', 'front-end');
   const targetCandidates = ['pg-student-a', 'pg-student-b', 'pg-student-c', 'pg-student-d'];
   for (const id of targetCandidates) {
     await a.query("INSERT INTO users (id,name,role,headline) VALUES ($1,$1,'student','Fictional student')", [id]);
-    await project(`history-${id}`, id, 'finished', 'target-cap');
+    await project(`history-${id}`, id, 'finished', 'front-end');
   }
-  await project('history-weekly', mia, 'finished', 'weekly-cap');
-  for (const index of [1, 2, 3, 4]) await project(`weekly-${index}`, alex, 'paused', 'weekly-cap', 45 - index);
+  await project('history-weekly', mia, 'finished', 'database');
+  for (const index of [1, 2, 3, 4]) await project(`weekly-${index}`, alex, 'paused', 'database', 45 - index);
   const start = (await inboxNow(a)).getTime();
   let now = start;
   setInvitationClock(() => new Date(now));
@@ -361,31 +380,20 @@ test('PostgreSQL: five simultaneous dispatches respect rolling caps and permanen
   }
 });
 
-test('PostgreSQL: dispatch and a formal mentor reply settle the help cycle in either order', options, async () => {
-  const helper = 'pg-help-student';
-  await a.query("INSERT INTO users (id,name,role,headline) VALUES ($1,$1,'student','Fictional helper')", [helper]);
-  await project('help-history', helper, 'finished', 'help-tag');
-  await project('help-project', alex, 'ongoing', 'help-tag');
+test('PostgreSQL: dispatch and the owner changing Paused to Ongoing settle pickup invitations in either order', options, async () => {
   for (const dispatchFirst of [false, true]) {
-    const q = (await data<QuestionThread>(await ask(a, `Help race ${dispatchFirst}`, 'help-project'), 201)).question;
-    await data<QuestionThread>(await refer(a, q.id), 201);
-    await a.query(`UPDATE project_questions SET "createdAt"=clock_timestamp() - interval '5 days' WHERE id=$1`, [q.id]);
-    const reply = async (db: Storage) => data<QuestionThread>(await post(db, q.id, sarah, 'mentor_reply', 'Try the handoff checklist.'), 201);
-    const [dispatch, response] = await raceWithDispatch(dispatchFirst, reply);
+    const source = `status-race-${dispatchFirst}`;
+    await pickupFixture(source);
+    const changeStatus = (db: Storage) => withStorage(db, async () => data<Project>(await handle(
+      request(alex, `projects/${source}`, 'PATCH', { status: 'ongoing' }), 'project', source,
+    )));
+    const [dispatch, updated] = await raceWithDispatch(dispatchFirst, changeStatus);
     assert.equal(dispatch.created, dispatchFirst ? 1 : 0);
-    assert.equal(response.state, 'replied');
-    const persisted = (await invitations()).filter(row => row.eventKey === `invite:help:${q.id}`);
-    assert.deepEqual(persisted.map(row => [row.recipientId, row.status]), dispatchFirst ? [[helper, 'cancelled']] : []);
-    const replies = (await a.query<{ id: string }>(`SELECT id FROM project_posts
-      WHERE "questionId"=$1 AND "authorId"=$2 AND kind='mentor_reply' AND "deletedAt" IS NULL`, [q.id, sarah.id])).rows;
-    assert.equal(replies.length, 1);
-    const postId = replies[0].id;
-    assert.deepEqual(await activityRows('post_created', q.id), [
-      [kevin.id, 'referring_staff'], [alex.id, 'project_owner'], [mia.id, 'question_author'],
-    ].map(([recipientId, reason]) => ({
-      recipientId, eventKey: `post:${postId}`, actorId: sarah.id,
-      reasons: [reason], postId, referralId: null,
-    })));
+    assert.equal(updated.status, 'ongoing');
+    assert.deepEqual((await a.query('SELECT "ownerId",status FROM projects WHERE id=$1', [source])).rows,
+      [{ ownerId: alex.id, status: 'ongoing' }]);
+    const persisted = (await invitations()).filter(row => row.eventKey === `invite:pickup:${source}`);
+    assert.deepEqual(persisted.map(row => [row.recipientId, row.status]), dispatchFirst ? [[mia.id, 'cancelled']] : []);
   }
 });
 
@@ -394,17 +402,18 @@ test('PostgreSQL: dispatch and pickup settle the paused source in either order',
     const source = `pickup-race-${dispatchFirst}`;
     await pickupFixture(source);
     const requestId = randomUUID();
+    const codeUrl = `https://github.com/example/successor-${dispatchFirst}`;
     const pickup = async (db: Storage) => data<RelayProjectDetail>(await relay.pickup(
       request(mia, `projects/${source}/pickups`, 'POST', {
-        requestId, pickupType: 'continue', title: 'Successor project', goal: 'Carry the work forward.',
+        requestId, codeUrl, pickupType: 'continue', title: 'Successor project', goal: 'Carry the work forward.',
       }), db, mia, source), 201);
     const [dispatch, successor] = await raceWithDispatch(dispatchFirst, pickup);
     assert.equal(dispatch.created, dispatchFirst ? 1 : 0);
     const persisted = (await invitations()).filter(row => row.eventKey === `invite:pickup:${source}`);
     assert.deepEqual(persisted.map(row => [row.recipientId, row.status]), dispatchFirst ? [[mia.id, 'cancelled']] : []);
-    assert.deepEqual((await a.query(`SELECT r."projectId", r."requestId", p."ownerId", p.status
+    assert.deepEqual((await a.query(`SELECT r."projectId", r."requestId", p."ownerId", p.status, p."codeUrl"
       FROM project_relations r JOIN projects p ON p.id=r."projectId" WHERE r."sourceProjectId"=$1`, [source])).rows, [
-      { projectId: successor.project.id, requestId, ownerId: mia.id, status: 'ongoing' },
+      { projectId: successor.project.id, requestId, ownerId: mia.id, status: 'ongoing', codeUrl },
     ]);
   }
 });
@@ -461,6 +470,7 @@ test('PostgreSQL: a notification constraint aborts both the post and question wr
     a.query('SELECT id FROM project_questions ORDER BY id'),
     a.query('SELECT id FROM project_posts ORDER BY id'),
     a.query('SELECT id FROM inbox_items ORDER BY id'),
+    a.query('SELECT id FROM ai_jobs ORDER BY id'),
   ]);
   const before = await snapshot();
   const failures: unknown[] = [];
@@ -468,20 +478,16 @@ test('PostgreSQL: a notification constraint aborts both the post and question wr
     try { return await b.transaction(run); }
     catch (error) { failures.push(error); throw error; }
   } };
-  // Use the production HTTP error boundary with the same isolated adapter as the direct calls.
-  const globals = globalThis as typeof globalThis & { passItOnDb?: Promise<Storage> };
-  const previous = globals.passItOnDb;
   await a.query(`ALTER TABLE inbox_items ADD CONSTRAINT ${failureConstraint} CHECK (false) NOT VALID`);
-  globals.passItOnDb = Promise.resolve(db);
   try {
-    const responses = [
+    const responses = await withStorage(db, async () => [
       await handle(request(mia, `project-questions/${q.id}/posts`, 'POST', {
         body: 'This post must roll back.', kind: 'comment',
       }), 'questionPosts', q.id),
       await handle(request(mia, `projects/${projectId}/questions`, 'POST', {
         title: 'This question must roll back.', body: '', wantsMentor: true, dueAt: null,
       }), 'projectQuestions', projectId),
-    ];
+    ]);
     for (const response of responses) {
       assert.equal(response.status, 500);
       assert.equal((await response.json()).error.code, 'SERVER_ERROR');
@@ -493,8 +499,6 @@ test('PostgreSQL: a notification constraint aborts both the post and question wr
     }
     assert.deepEqual(await snapshot(), before);
   } finally {
-    if (previous === undefined) delete globals.passItOnDb;
-    else globals.passItOnDb = previous;
     await a.query(`ALTER TABLE inbox_items DROP CONSTRAINT ${failureConstraint}`);
   }
 });
@@ -512,31 +516,81 @@ test('PostgreSQL: inbox cursor preserves exact microseconds and ID ties across p
   assert.deepEqual((await listAll(b, sarah, 'all')).map(item => item.id), persisted);
 });
 
-test('PostgreSQL: deleted post text stays private across all inbox filters and pages', options, async () => {
+test('PostgreSQL: only the remover can see or mark read a removed post notification', options, async () => {
   const q = (await data<QuestionThread>(await ask(a, 'Question for deletion'), 201)).question;
   await data<QuestionThread>(await refer(a, q.id), 201);
+  // Keep multiple pages of visible Activity for the asker after the reply is hidden.
+  await data<QuestionThread>(await ask(a, 'Independent Activity for Mia', 'project-events', alex), 201);
+  await data<QuestionThread>(await ask(a, 'Second Activity for Mia', 'project-events', alex), 201);
   const marker = `Private removed post ${randomUUID()}`;
   const reply = await data<QuestionThread>(await post(a, q.id, sarah, 'mentor_reply', marker), 201);
   const id = reply.posts[0].id;
-  assert.ok((await listAll(b, alex, 'all')).some(item => item.kind === 'activity' && item.preview === marker));
-  await data<QuestionThread>(await relay.deletePost(a, alex, id));
+  const snapshot = async () => (await a.query<{ id: string; recipientId: string; readAt: Date | null }>(
+    'SELECT * FROM inbox_items WHERE "postId"=$1 ORDER BY "recipientId"', [id],
+  )).rows;
+  const history = await snapshot();
+  assert.deepEqual(history.map(row => row.recipientId), [kevin.id, alex.id, mia.id]);
+  assert.ok(history.every(row => row.readAt === null));
+  const notificationIds = new Set(history.map(row => row.id));
+  const removerItem = history.find(row => row.recipientId === alex.id)!;
+  const actors = [
+    { user: alex, unreadBefore: 2, unreadAfter: 2 },
+    { user: mia, unreadBefore: 4, unreadAfter: 3 },
+    { user: sarah, unreadBefore: 1, unreadAfter: 1 },
+    { user: kevin, unreadBefore: 1, unreadAfter: 0 },
+  ];
+  for (const { user, unreadBefore } of actors) {
+    const page = await data<InboxPage>(await inbox.listInbox(request(user, 'inbox?limit=2'), b, user));
+    assert.equal(page.unreadCount, unreadBefore);
+    assert.equal(page.items.some(item => item.kind === 'activity' && item.preview === marker), user.id !== sarah.id);
+  }
+  const deleted = await data<QuestionThread>(await relay.deletePost(a, alex, id));
+  assert.ok(!JSON.stringify(deleted).includes(marker));
   const [stored] = (await a.query('SELECT body,"deletedAt","deletedBy" FROM project_posts WHERE id=$1', [id])).rows;
   assert.equal(stored.body, marker);
   assert.equal(stored.deletedBy, alex.id);
   assert.ok(stored.deletedAt instanceof Date);
-  const rows = await activityRows('post_created', q.id);
-  assert.deepEqual(rows.map(row => row.recipientId), [kevin.id, alex.id, mia.id]);
-  for (const user of [alex, mia, sarah, kevin]) {
+  assert.deepEqual(await snapshot(), history);
+  assert.ok(!JSON.stringify(history).includes(marker));
+
+  for (const { user, unreadAfter } of actors) {
     for (const filter of ['all', 'unread', 'invitations'] as const) {
-      const items = await listAll(b, user, filter, marker);
-      const removed = items.filter(item => item.kind === 'activity').filter(item => item.removed);
-      assert.equal(removed.length, user.id === sarah.id || filter === 'invitations' ? 0 : 1);
-      for (const item of removed) {
+      const items = await listAll(b, user, filter, { removedMarker: marker, unreadCount: unreadAfter });
+      assert.equal(items.length, filter === 'invitations' ? 0 : unreadAfter);
+      const matching = items.filter(item => notificationIds.has(item.id));
+      if (user.id === alex.id && filter !== 'invitations') {
+        assert.equal(matching.length, 1);
+        const [item] = matching;
+        assert.equal(item.id, removerItem.id);
+        assert.ok(item.kind === 'activity' && item.removed);
         assert.equal(item.preview, null);
         assert.equal(item.questionId, q.id);
+      } else {
+        assert.deepEqual(matching, []);
       }
     }
   }
+
+  await withStorage(b, async () => {
+    for (const user of [mia, sarah, kevin]) {
+      const ownItem = history.find(row => row.recipientId === user.id);
+      const itemId = ownItem?.id ?? removerItem.id;
+      const response = await handle(request(user, `inbox/${itemId}`, 'PATCH', { read: true }), 'inboxItem', itemId);
+      const payload = await response.json();
+      assert.equal(response.status, 404);
+      assert.equal(payload.error.code, 'NOT_FOUND');
+      assert.ok(!JSON.stringify(payload).includes(marker));
+    }
+    const item = await data<InboxItem>(await handle(request(alex, `inbox/${removerItem.id}`, 'PATCH', { read: true }),
+      'inboxItem', removerItem.id));
+    assert.ok(item.kind === 'activity' && item.removed);
+    assert.equal(item.preview, null);
+    assert.ok(item.readAt);
+    assert.ok(!JSON.stringify(item).includes(marker));
+    const after = await snapshot();
+    assert.deepEqual(after.map(row => row.readAt), [null, new Date(item.readAt), null]);
+    assert.ok(!(await listAll(b, alex, 'unread', { removedMarker: marker, unreadCount: 1 })).some(row => row.id === item.id));
+  });
 });
 
 test('PostgreSQL: concurrent mark-read and accept calls preserve their first timestamps', options, async () => {

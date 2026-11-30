@@ -17,7 +17,8 @@ Resources:
   DispatchFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: ../../
+      # Built by `npm run build:dispatch` (infra/dispatch/build.mjs); deploy with `sam deploy`, no `sam build`.
+      CodeUri: .build/
       Handler: dispatch-handler.handler
       Runtime: nodejs22.x
       Architectures: [x86_64]
@@ -29,15 +30,6 @@ Resources:
           DATABASE_POOL_MAX: !Ref DatabasePoolMax
           INVITATION_DISPATCH_MODE: scheduler
           NODE_OPTIONS: --enable-source-maps
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        EntryPoints: [src/server/dispatch-handler.ts]
-        Target: node22
-        Platform: node
-        Format: cjs
-        Sourcemap: true
-        External: ['@electric-sql/pglite', 'pg-native']
 
   DispatchInvokeConfig:
     Type: AWS::Lambda::EventInvokeConfig

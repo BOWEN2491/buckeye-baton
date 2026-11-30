@@ -1,5 +1,6 @@
 import * as recommendations from './recommendations';
 import { enqueueProject, enqueueQuestion } from './ai-jobs';
+import { aiConfig } from './ai';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { database } from './db';
@@ -20,7 +21,7 @@ export async function handle(req: Request, resource: string, id?: string): Promi
  try {
   if(resource==='adoptions'||resource==='adoption') fail(410,'FEATURE_RETIRED','Lesson adoption has been retired. Experience is now part of the project.');
   const db=await database(); const method=req.method; const search=new URL(req.url).searchParams;
-  if(resource==='health') { await db.query('SELECT 1'); return json({status:'ok',databaseMode:db.mode,demoIdentity:true}); }
+  if(resource==='health') { await db.query('SELECT 1'); return json({status:'ok',databaseMode:db.mode,demoIdentity:true,aiAnalysis:aiConfig()!==null}); }
   if(resource==='users'&&method==='GET') return json(await rows(db,'SELECT * FROM users ORDER BY name'));
   if(resource==='projects'&&method==='GET') {
    const q=search.get('q')??''; const status=search.get('status'); if(status&&!['ongoing','finished','paused'].includes(status)) fail(400,'INVALID_INPUT','Invalid project status');

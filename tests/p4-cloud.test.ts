@@ -10,6 +10,7 @@ import { handler } from '../src/server/dispatch-handler';
 import { dispatchInvitations, inboxNow, setInvitationClock } from '../src/server/invitations';
 import { startInvitationRunner, stopInvitationRunner } from '../src/server/invitation-runner';
 import type { InvitationRunnerStatus } from '../src/shared/p4-types';
+import { confirmedTopics } from './p5-helpers';
 
 type Db = Awaited<ReturnType<typeof database>>;
 
@@ -41,6 +42,11 @@ async function withFixture(run: (db: Db) => Promise<void>) {
         ('cloud-history-alex','student-alex','Shared process','Fictional.','OSU','Spring','["cloud-fixture-b"]','finished','{"outcomes":["Shared process"]}',clock_timestamp() - interval '50 days'),
         ('cloud-target-a','student-alex','Paused A','Fictional.','OSU','Spring','["cloud-fixture-a"]','paused',NULL,clock_timestamp() - interval '45 days'),
         ('cloud-target-b','student-mia','Paused B','Fictional.','OSU','Spring','["cloud-fixture-b"]','paused',NULL,clock_timestamp() - interval '35 days')`);
+      // P5 matches on owner-confirmed introduction topics, not authored tags.
+      await confirmedTopics(db, 'cloud-history-mia', ['front-end']);
+      await confirmedTopics(db, 'cloud-target-a', ['front-end']);
+      await confirmedTopics(db, 'cloud-history-alex', ['database']);
+      await confirmedTopics(db, 'cloud-target-b', ['database']);
       await run(db);
     } finally {
       await closeDatabase();
@@ -65,7 +71,7 @@ test('P4 cloud: the Lambda dispatch matches direct dispatch and does not duplica
     setInvitationClock(() => now);
     try {
       const rollback = new Error('Roll back the direct dispatch for comparison');
-      let direct: Awaited<ReturnType<typeof handler>> | undefined;
+      let direct: Awaited<ReturnType<typeof dispatchInvitations>> | undefined;
       let expected: Awaited<ReturnType<typeof invitationRows>> | undefined;
       await assert.rejects(db.transaction(async sql => {
         direct = await dispatchInvitations({ transaction: run => run(sql), query: sql.query });
@@ -74,7 +80,9 @@ test('P4 cloud: the Lambda dispatch matches direct dispatch and does not duplica
         assert.deepEqual(expected.map(row => row.eventKey), ['invite:pickup:cloud-target-a', 'invite:pickup:cloud-target-b']);
         throw rollback;
       }), error => error === rollback);
-      assert.deepEqual(await handler(), direct);
+      const { analyzed, ...viaLambda } = await handler();
+      assert.equal(typeof analyzed, 'number');
+      assert.deepEqual(viaLambda, direct);
       assert.deepEqual(await invitationRows(db), expected);
       assert.equal((await handler()).created, 0);
       assert.deepEqual(await invitationRows(db), expected);
@@ -154,4 +162,24 @@ test('P4 cloud: migration refuses PGlite mode before opening a database', () => 
   assert.match(result.stderr, /^Error db:migrate requires PostgreSQL\. Use db:setup for local PGlite\./);
   assert.doesNotMatch(result.stderr, /example\.invalid/);
   assert.equal(result.stdout, '');
+});
+
+test('P4 cloud: scheduled invocation drains AI jobs; without an OpenAI key they fail fast instead of waiting forever', async () => {
+  await withEnv({ OPENAI_API_KEY: undefined, OPENAI_PROJECT_INTRO_MODEL: undefined }, async () => {
+    await withFixture(async db => {
+      const asked = await handle(new Request('http://localhost/api/projects/project-signup/questions', { method: 'POST', headers: { 'x-demo-user-id': 'student-mia', 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Cloud AI drain', body: 'Fictional.', wantsMentor: true, dueAt: null }) }), 'projectQuestions', 'project-signup');
+      assert.equal(asked.status, 201);
+      const before = (await db.query(`SELECT count(*)::int AS n FROM ai_jobs WHERE status='pending'`)).rows[0] as { n: number };
+      assert.ok(before.n >= 1);
+      const run = await handler();
+      assert.ok(run.analyzed >= 1);
+      const left = (await db.query(`SELECT status, error FROM ai_jobs WHERE status IN ('pending','processing')`)).rows;
+      assert.deepEqual(left, []);
+      const failed = (await db.query(`SELECT error FROM ai_jobs WHERE status='failed'`)).rows as { error: unknown }[];
+      assert.ok(failed.length >= 1);
+      assert.match(JSON.stringify(failed[0].error), /AI_CONFIG_MISSING/);
+      const health = await (await handle(new Request('http://localhost/api/health'), 'health')).json();
+      assert.equal(health.data.aiAnalysis, false);
+    });
+  });
 });
