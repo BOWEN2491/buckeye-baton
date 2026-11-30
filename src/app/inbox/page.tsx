@@ -25,8 +25,12 @@ function activityTitle(i: ActivityItem) {
 }
 const invitationTitle = (_i: InvitationItem) => "A paused project could use your experience";
 
+// Same meaning as the server's unreadCount: unread Activity, or an unread invitation that is still
+// pending. Cancelled or expired invitations stay visible as history but are not shown as unread.
+const countsAsUnread = (item: InboxItem) => !item.readAt && (item.kind === "activity" || item.status === "pending");
+
 function Item({ item, onOpen, onRead, onRespond, busy }: { item: InboxItem; onOpen: (item: InboxItem) => void; onRead: (item: InboxItem) => void; onRespond: (item: InvitationItem, action: "accept" | "ignore") => void; busy: boolean }) {
-  const unread = !item.readAt;
+  const unread = countsAsUnread(item);
   return (
     <li className={unread ? "inbox-item unread" : "inbox-item"} aria-label={item.kind === "activity" ? activityTitle(item) : invitationTitle(item)}>
       <div className="inbox-meta">
@@ -279,7 +283,7 @@ export default function InboxPageView() {
   }
   // Opening a message saves it as read first; it never accepts an invitation.
   async function open(item: InboxItem) {
-    if (!item.readAt) {
+    if (countsAsUnread(item)) {
       try {
         await api<InboxItem>(`/inbox/${item.id}`, userId, { read: true }, "PATCH");
       } catch {
