@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/backend.test.ts",
     "test:backend": "tsx --test tests/backend.test.ts",
+    "test:pg": "tsx --test tests/pg-real.test.ts",
     "db:setup": "tsx --env-file=.env.local scripts/db-setup.ts",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "db:seed": "tsx --env-file=.env.local scripts/db-seed.ts",
