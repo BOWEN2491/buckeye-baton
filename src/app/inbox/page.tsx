@@ -171,7 +171,10 @@ function RunnerStatus() {
       ) : data ? (
         <>
           <p>
-            Automatic dispatch: <strong>{data.enabled ? "On" : "Off"}</strong> · checks every {data.intervalSeconds} seconds while the server runs
+            Automatic dispatch: <strong>{data.enabled ? "On" : "Off"}</strong> ·{" "}
+            {data.mode === "scheduler"
+              ? `a scheduled check runs every ${data.intervalSeconds} seconds; On means one completed in the last 3 minutes`
+              : `checks every ${data.intervalSeconds} seconds while the server runs`}
           </p>
           <p className="metadata">Last successful check: {data.lastCompletedAt ? formatDateTime(data.lastCompletedAt) : "None yet"}</p>
           {data.error && <p className="workload-unavailable">The last check failed{data.lastFailureAt ? ` at ${formatDateTime(data.lastFailureAt)}` : ""}. It will be retried at the next check.</p>}

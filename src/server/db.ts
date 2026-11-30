@@ -1,5 +1,4 @@
 import { Pool } from 'pg';
-import { PGlite } from '@electric-sql/pglite';
 import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -13,6 +12,7 @@ async function connect(): Promise<Database> {
   const mode = process.env.DATABASE_MODE ?? (process.env.DATABASE_URL ? 'postgres' : 'unconfigured');
   let db: Database;
   if (mode === 'pglite') {
+    const { PGlite } = await import('@electric-sql/pglite');
     const dataDir = process.env.PGLITE_DATA_DIR ?? path.join(process.cwd(), '.data/pglite');
     if (dataDir !== 'memory://') await mkdir(path.dirname(path.resolve(dataDir)), { recursive: true });
     const pg = new PGlite(dataDir);
@@ -20,7 +20,9 @@ async function connect(): Promise<Database> {
     db = { mode, query: (sql, params) => pg.query(sql, params) as never, transaction: fn => pg.transaction(tx => fn({ query: (sql, params) => tx.query(sql, params) as never })), close: () => pg.close() };
   } else {
     if (mode !== 'postgres' || !process.env.DATABASE_URL) throw new Error('Configure DATABASE_URL for postgres, or explicit DATABASE_MODE=pglite for local development.');
-    const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 10000 });
+    const max = Number(process.env.DATABASE_POOL_MAX ?? '5');
+    if (!Number.isInteger(max) || max < 1 || max > 20) throw new Error('DATABASE_POOL_MAX must be an integer from 1 to 20.');
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL, max, connectionTimeoutMillis: 10000 });
     db = { mode, query: (sql, params) => pool.query(sql, params) as never, transaction: async fn => {
       const client = await pool.connect();
       try { await client.query('BEGIN'); const value = await fn(client); await client.query('COMMIT'); return value; }

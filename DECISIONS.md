@@ -128,3 +128,9 @@ In the context of the user explicitly asking to delete the remaining old adoptio
 **Supersedes:** Original P4 help-invitation scope and universal Comment removed display.
 
 In the context of P4 product acceptance and the user's clarified deletion rule, facing unwanted help invitations for old questions and unwanted deletion entries in other recipients' Inbox, we decided for pickup-only automatic dispatch and a shared server-side notification visibility predicate, to achieve an Inbox focused on useful activity and project continuation, accepting retained but inaccessible legacy help invitation history. Manual referrals remain intact; no table or user content is deleted.
+
+### Dispatch automatic invitations from a scheduled Lambda on AWS Amplify
+**Date:** 2026-11-30 · **Status:** Accepted
+**Files:** docs/P4_CONTRACT.md, docs/RELEASE_PLAN.md, src/server/dispatch-handler.ts, infra/dispatch/template.yaml, amplify.yml
+
+In the context of finishing the project after the hackathon on AWS Amplify (competition credit until 2026-12-24) with Neon PostgreSQL, facing serverless compute that keeps no long-running process for the 60-second runner, we decided for an EventBridge Scheduler that invokes an IAM-only Lambda once per minute running the unchanged locked dispatch transaction, an additive status mode field, build-time .env.production for the database URL, no OpenAI key on the public site, and identity-dependent API responses marked private, no-store, to achieve working automatic invitations without a public dispatch endpoint, accepting minute-level precision, a second deployment unit, hosted scheduling cost after the credit expires, and that the local runner remains for always-on Node processes.

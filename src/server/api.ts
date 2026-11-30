@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { database } from './db';
 import * as v from './validation';
-import { ApiFailure, fail, json, rows, one, actor, role, ownProject, parse, validateProject, insert, update } from './http';
+import { ApiFailure, fail, json, noStore, rows, one, actor, role, ownProject, parse, validateProject, insert, update } from './http';
 import * as relay from './relay';
 import * as intro from './introductions';
 import * as inbox from './inbox';
@@ -108,8 +108,8 @@ export async function handle(req: Request, resource: string, id?: string): Promi
   }
   return fail(405,'METHOD_NOT_ALLOWED','Unsupported operation');
  } catch(error) {
-  if(error instanceof ApiFailure)return Response.json({error:{code:error.code,message:error.message}},{status:error.status});
-  if((error as {code?:string}).code==='23505')return Response.json({error:{code:'CONFLICT',message:'This record already exists'}},{status:409});
-  console.error('API request failed',error instanceof Error?error.message:'Unknown failure');return Response.json({error:{code:'SERVER_ERROR',message:'Unable to complete request. Check server database configuration.'}},{status:500});
+  if(error instanceof ApiFailure)return Response.json({error:{code:error.code,message:error.message}},{status:error.status,headers:noStore});
+  if((error as {code?:string}).code==='23505')return Response.json({error:{code:'CONFLICT',message:'This record already exists'}},{status:409,headers:noStore});
+  console.error('API request failed',error instanceof Error?error.message:'Unknown failure');return Response.json({error:{code:'SERVER_ERROR',message:'Unable to complete request. Check server database configuration.'}},{status:500,headers:noStore});
  }
 }
