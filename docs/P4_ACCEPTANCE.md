@@ -2,7 +2,9 @@
 
 日期：2026-11-25。复验提交：`372646c7d5338c09a2868b3c8191d1a4dfdcf835`（`codex/p4-implementation`）。
 
-**P4 独立技术验收 K1–K10 全部通过，10/10（100%），无返修项。** 用户产品验收待安排。main 和 PR #3 的合并尚未获授权。
+**P4 独立技术验收 K1–K10 全部通过，10/10（100%），无返修项。**
+
+**产品验收（2026-11-30）：通过。** gpt-6.1-terra 用自写 Playwright 脚本在隔离服务上完成浏览器验收（A1–A7、B1–B5、C1–C6 及补测 G1–G5 通过），发现 zh-CN 浏览器下日期显示中文；另发现已取消邀请卡片仍显示 Unread。两项在 70a0861 修复（日期固定 en-US，卡片未读与 unreadCount 同一口径），新增 `tests/e2e/locale.spec.ts`、`tests/e2e/unread-display.spec.ts`；复跑 typecheck、backend 20/20、build、e2e 25/25。用户随后在 3450 预览确认通过。合并 main 按 [RELEASE_PLAN.md](RELEASE_PLAN.md) 的一次性授权在上线阶段进行。
 
 ## 独立环境
 

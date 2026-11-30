@@ -1,6 +1,6 @@
 # Buckeye Baton — 当前交接
 
-2026-10-24。**P3产品验收通过，P4技术验收通过。** 当前入口：[P4_AGENT_TASK.md](P4_AGENT_TASK.md)、[P4_CONTRACT.md](P4_CONTRACT.md)、[P4_START_PROMPT.md](P4_START_PROMPT.md)。P4已实现于372646c，独立技术验收10/10（[P4_ACCEPTANCE.md](P4_ACCEPTANCE.md)），待用户产品验收。
+2026-10-24。**P3产品验收通过，P4技术验收通过。** 当前入口：[P4_AGENT_TASK.md](P4_AGENT_TASK.md)、[P4_CONTRACT.md](P4_CONTRACT.md)、[P4_START_PROMPT.md](P4_START_PROMPT.md)。P4已实现于372646c，独立技术验收10/10（[P4_ACCEPTANCE.md](P4_ACCEPTANCE.md)），2026-11-30 用户产品验收通过（70a0861）。后续上线按[RELEASE_PLAN.md](RELEASE_PLAN.md)。
 
 ## 仓库与分支
 仓库 https://github.com/BOWEN2491/buckeye-baton 。main含P0/P1，P2/P3已通过验收但尚无本次main合并授权。P4以最新origin/codex/p4-integration为协调基线，含38e4901及P4文档；worker用独立clone/worktree上的codex/p4-implementation。不得从旧main丢失P2/P3，不合PR #3、不强推、不覆盖现有工作。
