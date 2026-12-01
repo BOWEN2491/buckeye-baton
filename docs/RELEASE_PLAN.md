@@ -28,3 +28,7 @@
 ## 未做
 
 真实认证、公网 AI、Neon 密码重置（用户暂缓；该连接串曾出现在对话中）、多实例/高负载压测、自定义域名。
+
+## 下线（2026-12）
+
+AWS credit 到期后按用户要求撤下全部 AWS 部署：已删除 Amplify 应用 d2ecl6j8pyl1km（含 main 分支与构建日志组）、CloudFormation 栈 buckeye-baton-dispatch（Lambda、定时器、IAM 角色、日志组）、aws-sam-cli-managed-default 栈与其 S3 桶；复查无残留，公网地址已失效。保留：GitHub 代码、Neon 数据库（免费计划）、AWS 账号与 Zero-Spend Budget。账号中与本项目无关的 /aws/ecs/default/twitch-b589 日志组未动。重新上线按上文与 infra/dispatch/README.md，约 15 分钟。
