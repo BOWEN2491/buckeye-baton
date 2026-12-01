@@ -1,9 +1,18 @@
 import { z } from 'zod';
-import { introductionShape } from './p2-validation';
 import { expertiseSchema, technologySchema } from './p5-types';
+
+// One schema for model output, owner confirmation and the client editor.
+const sentenceCount = (value: string) => [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(value)].filter(s => s.segment.trim()).length;
+const sentence = z.string({ error: 'Each sentence must be text' }).trim()
+  .min(1, 'Sentences cannot be empty')
+  .max(280, 'Each sentence can be at most 280 characters')
+  .refine(value => sentenceCount(value) === 1, 'Write exactly one sentence per line');
+export const sentencesSchema = z.array(sentence, { error: 'Provide sentences' }).min(1, 'Write at least one sentence').max(3, 'Use at most three sentences')
+    .refine(list => list.join(' ').length <= 600, 'The introduction can be at most 600 characters');
+
 const unique = <T>(values: T[]) => new Set(values).size === values.length;
-export const topicContentSchema = z.object({ sentences: introductionShape.sentences, topics: z.array(expertiseSchema).min(1).max(3).refine(unique), technologies: z.array(technologySchema).max(6).refine(unique) }).strict();
-export const publishP5Schema = z.object({ draftId: z.string().min(1), sourceHash: z.string().min(1), sentences: introductionShape.sentences }).strict();
+export const topicContentSchema = z.object({ sentences: sentencesSchema, topics: z.array(expertiseSchema).min(1).max(3).refine(unique), technologies: z.array(technologySchema).max(6).refine(unique) }).strict();
+export const publishP5Schema = z.object({ draftId: z.string().min(1), sourceHash: z.string().min(1), sentences: sentencesSchema }).strict();
 export function normalizeGitHubUrl(value: string): string {
  if(!/^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}\/?$/.test(value)) throw new Error('Use a GitHub repository root URL');
  const u = new URL(value);

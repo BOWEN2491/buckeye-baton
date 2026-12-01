@@ -1,14 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { z } from 'zod';
-import { database, type Sql } from './db';
+import { database, type Sql, type TransactionalSql } from './db';
 import { rows, one, ApiFailure } from './http';
 import { sourceHash, projectSource, questionSource, hashSource } from './recommendations';
 import { readGitHubSources, repositoryHash, currentRepositoryHash } from './github';
 import { structuredGeneration } from './ai';
 import { topicContentSchema } from '../shared/p5-validation';
 import { EXPERTISE, TECHNOLOGIES, expertiseScoresSchema } from '../shared/p5-types';
-export interface AIStorage extends Sql {transaction<T>(fn:(sql:Sql)=>Promise<T>):Promise<T>}
-export async function enqueue(sql:Sql,kind:'project'|'question',id:string,hash:string,force=false){
+async function enqueue(sql:Sql,kind:'project'|'question',id:string,hash:string,force=false){
  await sql.query('UPDATE ai_jobs SET status=\'stale\',"updatedAt"=clock_timestamp() WHERE kind=$1 AND "targetId"=$2 AND "sourceHash"<>$3 AND status<>\'stale\'',[kind,id,hash]);
  await sql.query(`INSERT INTO ai_jobs(id,kind,"targetId","sourceHash",status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(kind,"targetId","sourceHash") DO UPDATE SET status=CASE WHEN ai_jobs.status='stale' OR ($5 AND ai_jobs.status NOT IN ('pending','processing')) THEN 'pending' ELSE ai_jobs.status END, attempts=CASE WHEN $5 THEN 0 ELSE ai_jobs.attempts END,error=CASE WHEN $5 THEN NULL ELSE ai_jobs.error END,"availableAt"=CASE WHEN $5 THEN clock_timestamp() ELSE ai_jobs."availableAt" END,"updatedAt"=clock_timestamp()`,[randomUUID(),kind,id,hash,force]);
 }
@@ -20,12 +18,12 @@ const scoresSchema={type:'object',properties:Object.fromEntries(EXPERTISE.map(e=
 const projectSchema={type:'object',properties:{sentences:{type:'array',items:{type:'string'},minItems:1,maxItems:3},topics:{type:'array',items:{type:'string',enum:[...EXPERTISE]},minItems:1,maxItems:3},technologies:{type:'array',items:{type:'string',enum:[...TECHNOLOGIES]},maxItems:6}},required:['sentences','topics','technologies'],additionalProperties:false};
 // Technology labels require a literal technology/language/manifest cue in supplied source material.
 const cues:Record<string,string[]>={javascript:['javascript','package.json'],typescript:['typescript','typescript'],cpp:['c++','cpp'],csharp:['c#','csharp'],nextjs:['next.js','"next"'],nodejs:['node.js','nodejs','package.json'],'spring-boot':['spring-boot'],postgresql:['postgresql','postgres'],aws:['aws','amazon web services']};
-export function validateTechnologyEvidence(labels:string[],snapshot:unknown){const text=JSON.stringify(snapshot).toLowerCase();return labels.every(label=>(cues[label]??[label]).some(c=>new RegExp(`(^|[^a-z0-9])${c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}([^a-z0-9]|$)`,'i').test(text)));}
+function validateTechnologyEvidence(labels:string[],snapshot:unknown){const text=JSON.stringify(snapshot).toLowerCase();return labels.every(label=>(cues[label]??[label]).some(c=>new RegExp(`(^|[^a-z0-9])${c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}([^a-z0-9]|$)`,'i').test(text)));}
 let running=false;
 let jobClock:(()=>Date)|null=null;
 export function setAIJobClock(clock:(()=>Date)|null){jobClock=clock;}
 const failureNow=()=>jobClock?.()??new Date();
-export async function runAnalysisStep(db?:AIStorage,asOf=new Date()){
+export async function runAnalysisStep(db?:TransactionalSql,asOf=new Date()){
  if(running)return {processed:false};running=true;
  try{const storage=db??await database();const token=new Date().toISOString();const job=await storage.transaction(async sql=>{const row=(await rows(sql,'SELECT * FROM ai_jobs WHERE status=\'pending\' AND "availableAt"<=$1 ORDER BY "createdAt",id LIMIT 1 FOR UPDATE SKIP LOCKED',[asOf]))[0];if(!row)return null;await sql.query('UPDATE ai_jobs SET status=\'processing\',"startedAt"=$2,"updatedAt"=clock_timestamp() WHERE id=$1',[row.id,token]);return row;});if(!job)return{processed:false};
   try{let hash:string;let draft:Record<string,unknown>|null=null;let scores:unknown=null;let model:string;
@@ -40,4 +38,3 @@ export async function runAnalysisStep(db?:AIStorage,asOf=new Date()){
   }catch(error){const failure=error instanceof ApiFailure?error:new ApiFailure(500,'AI_JOB_FAILED','Analysis could not be completed. Retry later.');const transient=['AI_NETWORK_ERROR','AI_TIMEOUT','AI_RATE_LIMITED','AI_UPSTREAM_FAILURE','GITHUB_UNAVAILABLE','GITHUB_RATE_LIMITED'].includes(failure.code);const retry=transient&&job.attempts<2;const status=failure.code==='SOURCE_STALE'?'stale':retry?'pending':'failed';await storage.query('UPDATE ai_jobs SET status=$2,attempts=attempts+1,error=$3,"availableAt"=$4,"updatedAt"=clock_timestamp() WHERE id=$1 AND status=\'processing\' AND "startedAt"=$5',[job.id,status,JSON.stringify({code:failure.code,message:failure.message}),new Date(failureNow().getTime()+(job.attempts===0?30000:120000)),token]);return{processed:true,id:job.id,status};}
  }finally{running=false;}
 }
-export const runAIJob=runAnalysisStep;

@@ -294,11 +294,6 @@ nav {
 .button.secondary:hover {
   background: #f7f8fa;
 }
-.small-button {
-  min-height: 34px;
-  padding: 6px 11px;
-  font-size: 12px;
-}
 .search-box {
   display: flex;
   align-items: center;
@@ -752,9 +747,6 @@ nav {
   margin-top: 10px;
   font-weight: 600;
 }
-.relay-small {
-  font-size: 18px;
-}
 .workspace-note {
   border-top: 1px solid var(--border);
   margin-top: 38px;
@@ -1156,14 +1148,6 @@ nav {
 .contextual-panel > .field-help {
   display: block;
   margin-top: 12px;
-}
-.contextual-panel .placeholder-message {
-  border-left: 2px solid #c4a9b0;
-  padding-left: 10px;
-  margin-top: 15px;
-}
-.guidance-heading {
-  margin: 23px 0 7px;
 }
 .project-editor-wrap {
   margin-top: 28px;
@@ -1735,21 +1719,6 @@ nav {
   margin: 6px 0 2px;
   font-size: 12px;
 }
-.reply-date-toggle {
-  margin-top: 6px;
-}
-.reply-date-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 10px;
-  max-width: 420px;
-  font-size: 12px;
-}
-.reply-date-editor > label {
-  font-weight: 600;
-  color: #414c60;
-}
 .priority-panel .priority-reasons {
   font-size: 13px;
   margin-bottom: 8px;
@@ -1890,31 +1859,6 @@ nav {
 .choice-row input {
   width: auto;
   min-height: 0;
-}
-.interested-helpers {
-  border: 1px solid #d9d2ec;
-  background: #f7f5fc;
-  border-radius: 8px;
-  padding: 10px 14px;
-  margin-top: 14px;
-  font-size: 13px;
-}
-.interested-helpers ul {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.interested-helpers li {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.interested-helpers .text-button {
-  margin-top: 0;
 }
 /* P5: concise evidence and mentor suggestions stay readable at phone widths. */
 .mentor-recommendations { padding: 1rem 0; border-bottom: 1px solid var(--border, #dce2ec); }

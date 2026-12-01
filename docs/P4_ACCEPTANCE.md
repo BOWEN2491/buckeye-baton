@@ -30,7 +30,7 @@
 
 独立原探针用生产页面+受控API响应，延迟的旧分页Response.finished之后再观察：正常Load more可见1个，Loading…为0，stuckDisabled=false；随后继续加载恰好**25条、25个唯一预览**。同时确认Unread已读后0条、旧页删除预览不再出现。受控探针验证React请求协调，不冒称第二次SQL全旅程；真实数据库旅程由23项正式浏览器测试覆盖。
 
-证据：[结果JSON](evidence/P4_FINAL_UI_PROBES.json)、[恢复后截图](evidence/p4-final-loadmore-recovered.png)、[可执行探针](evidence/p4-final-ui-probe.cjs)。探针仅供自己的独立生产预览使用，P4_REVIEW_BASE_URL指定空闲测试端口，输出未跟踪的.review目录，不操作3000或用户库。截图和测试内容均为虚构数据。
+证据：[结果JSON](evidence/P4_FINAL_UI_PROBES.json)、[恢复后截图](evidence/p4-final-loadmore-recovered.png)、[可执行探针](https://github.com/BOWEN2491/buckeye-baton/blob/078e692cf2c904757793d03ffb4569520b59d2df/docs/evidence/p4-final-ui-probe.cjs)。探针仅供自己的独立生产预览使用，P4_REVIEW_BASE_URL指定空闲测试端口，输出未跟踪的.review目录，不操作3000或用户库。截图和测试内容均为虚构数据。
 
 首轮[P4_REVIEW.md](P4_REVIEW.md)的7/10和[P4_RECHECK.md](P4_RECHECK.md)的9/10保留为历史失败证据，不再表示当前仍有这些阻塞。
 

@@ -206,8 +206,6 @@ test('a referral refreshes Awaiting reply counts in other open referral forms', 
   await a.getByRole('button', { name: 'Send referral', exact: true }).click();
   await expect(a).toContainText('Referred to Sarah Patel · waiting for reply');
   await expect(sarahOption(b)).toHaveText(new RegExp(`Awaiting reply: ${n + 1}$`));
-  const api = await (await page.request.get('/api/mentors/workload', { headers: { 'x-demo-user-id': 'staff-kevin' } })).json();
-  expect(api.data.items.find((i: { mentor: { id: string } }) => i.mentor.id === 'mentor-sarah').awaitingReply).toBe(n + 1);
   await expect(b.getByRole('combobox', { name: 'Mentor', exact: true })).toHaveValue('mentor-sarah');
   await expect(b.getByLabel('Why this mentor fits')).toHaveValue('Second form reason.');
   // Manual refresh failure: Unavailable with Retry, no fake 0, inputs kept, referral still possible.

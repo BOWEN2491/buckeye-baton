@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Sql } from './db';
-import { fail, json, rows, parse } from './http';
+import { fail, json, rows, parse, toIsoString } from './http';
 import type { User } from '../shared/types';
 import type { ActivityEvent, ActivityItem, InboxFilter, InboxItem, InboxPreferences, RecipientReason } from '../shared/p4-types';
 import { invitationView, inboxNow, effectiveStatuses } from './invitations';
 
 type Row = Record<string, any>;
-const iso = (value: unknown) => value instanceof Date ? value.toISOString() : value as string;
 
 // The singleton dispatch row doubles as the database lock that serializes dispatch with every write
 // that can change invitation eligibility. Always taken first, before target or post rows.
@@ -30,7 +29,7 @@ export async function notify(sql: Sql, e: { event: ActivityEvent; eventKey: stri
 }
 
 // At most 160 Unicode code points; never splits a surrogate pair. Rendered as plain text by the UI.
-export const previewText = (text: string | null | undefined) => {
+const previewText = (text: string | null | undefined) => {
  if (!text) return null;
  const chars = Array.from(text.trim());
  return chars.length > 160 ? `${chars.slice(0, 159).join('')}…` : chars.join('');
@@ -52,7 +51,7 @@ async function activityViews(sql: Sql, items: Row[]): Promise<Map<string, Activi
   // Deleted posts: keep the event, never their text.
   const removed = !!post?.deletedAt;
   const preview = i.event === 'post_created' ? (removed ? null : previewText(post?.body)) : i.event === 'referral_created' ? previewText(referrals.get(i.referralId)?.reason) : previewText(question?.body);
-  out.set(i.id, { id: i.id, kind: 'activity', createdAt: iso(i.createdAt), readAt: i.readAt ? iso(i.readAt) : null, projectId: i.projectId, projectTitle: projects.get(i.projectId) ?? 'Project', questionId: i.questionId, href: href(i.projectId, i.questionId), event: i.event, actor: users.get(i.actorId)!, reasons: i.reasons, postKind: post?.kind ?? null, questionTitle: question?.title ?? null, preview, removed });
+  out.set(i.id, { id: i.id, kind: 'activity', createdAt: toIsoString(i.createdAt), readAt: i.readAt ? toIsoString(i.readAt) : null, projectId: i.projectId, projectTitle: projects.get(i.projectId) ?? 'Project', questionId: i.questionId, href: href(i.projectId, i.questionId), event: i.event, actor: users.get(i.actorId)!, reasons: i.reasons, postKind: post?.kind ?? null, questionTitle: question?.title ?? null, preview, removed });
  }
  return out;
 }

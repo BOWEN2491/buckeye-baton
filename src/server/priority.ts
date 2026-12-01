@@ -23,14 +23,13 @@ const fromIso = (iso: string) => BigInt(Date.parse(iso)) * 1000n;
 
 // The event that starts the current wait, following the shared thread order (SQL createdAt, id;
 // deleted posts already excluded): the question itself, or the first follow-up after the last reply.
-export function pendingEvent(thread: QuestionThread) {
+function pendingEvent(thread: QuestionThread) {
  let lastReply = -1;
  thread.posts.forEach((post, index) => { if (post.kind === 'mentor_reply') lastReply = index; });
  const followUp = lastReply < 0 ? undefined : thread.posts.slice(lastReply + 1).find(post => post.kind === 'follow_up');
  return followUp ? { iso: followUp.createdAt, postId: followUp.id } : { iso: thread.question.createdAt, postId: null };
 }
-export const pendingSince = (thread: QuestionThread) => pendingEvent(thread).iso;
-export function exactKeys(thread: QuestionThread) {
+function exactKeys(thread: QuestionThread) {
  const times = exactTimes.get(thread);
  const event = pendingEvent(thread);
  const created = times?.question ?? fromIso(thread.question.createdAt);
@@ -40,7 +39,7 @@ export function exactKeys(thread: QuestionThread) {
 
 export function questionPriority(thread: QuestionThread, asOf: Date): QuestionPriority | null {
  if (!pendingStates.has(thread.state)) return null;
- const since = pendingSince(thread);
+ const since = pendingEvent(thread).iso;
  const waitingHours = hoursSince(since, asOf);
  const days = Math.floor(waitingHours / 24);
  const reasons: PriorityReason[] = [];
@@ -60,7 +59,7 @@ function byQuestionPriority(a: Scored, b: Scored) {
  return order(ka.pending, kb.pending) || order(ka.created, kb.created) || order(a.thread.question.id, b.thread.question.id);
 }
 
-export interface ProjectFacts { id: string; status: string; createdAt: string | Date }
+interface ProjectFacts { id: string; status: string; createdAt: string | Date }
 export function noPickup(project: ProjectFacts, successorCount: number, asOf: Date) {
  if (project.status !== 'paused' || successorCount > 0) return null;
  const hours = hoursSince(project.createdAt, asOf);

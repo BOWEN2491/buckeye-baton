@@ -5,15 +5,15 @@ import { runAnalysisStep } from './ai-jobs';
 // Each scheduled invocation also drains queued AI analysis jobs, because Amplify keeps no
 // long-running process for the local 5-second AI runner. Without an OpenAI key the jobs fail fast
 // with AI_CONFIG_MISSING, so the UI shows a clear message instead of waiting forever.
-export const AI_STEPS_PER_RUN = 10;
-export const AI_BUDGET_MS = 20_000;
+const AI_STEPS_PER_RUN = 10;
+const AI_BUDGET_MS = 20_000;
 
-export async function drainAnalysis(step: () => Promise<{ processed: boolean }> = () => runAnalysisStep(), steps = AI_STEPS_PER_RUN, budgetMs = AI_BUDGET_MS) {
+async function drainAnalysis() {
   const started = Date.now();
   let processed = 0;
   try {
-    while (processed < steps && Date.now() - started < budgetMs) {
-      if (!(await step()).processed) break;
+    while (processed < AI_STEPS_PER_RUN && Date.now() - started < AI_BUDGET_MS) {
+      if (!(await runAnalysisStep()).processed) break;
       processed++;
     }
   } catch (error) {

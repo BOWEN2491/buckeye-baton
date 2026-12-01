@@ -5,7 +5,7 @@ import { repositoryHash, type SourceSnapshot } from '../src/server/github';
 
 export const validIntroduction = { sentences: ['A fictional student prototype with a React interface and PostgreSQL persistence.'], topics: ['front-end', 'database'], technologies: ['typescript', 'react', 'postgresql'] };
 export const modelResponse = (value: unknown) => Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: typeof value === 'string' ? value : JSON.stringify(value) }] }] });
-export const commit = '0123456789abcdef0123456789abcdef01234567';
+const commit = '0123456789abcdef0123456789abcdef01234567';
 export function githubResponse(value: string): Response {
  const url = new URL(value); const parts = url.pathname.split('/').filter(Boolean);
  if (parts.length === 3) return Response.json({ size: 10, description: 'Fictional React TypeScript PostgreSQL student prototype.', private: false, default_branch: 'main' });

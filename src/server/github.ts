@@ -6,7 +6,6 @@ import { ApiFailure, rows } from './http';
 import type { Transport } from './ai';
 let transport: Transport = (url,init) => fetch(url,init);
 export function setGitHubTransport(next: Transport | null) { transport = next ?? ((url,init)=>fetch(url,init)); }
-export const setTransport = setGitHubTransport;
 const manifests = ['package.json','pom.xml','requirements.txt','pyproject.toml','Cargo.toml','go.mod','build.gradle','Dockerfile'];
 const LIMIT = 65536, FILE_LIMIT = 12000, TOTAL_LIMIT = 30000;
 export interface SourceSnapshot { sources: GitHubSources; description: string; languages: string[]; files: {path:string;text:string}[]; cacheOrigin?: string }
@@ -52,4 +51,3 @@ export async function readGitHubSources(sql: Sql, value: string): Promise<Source
  await sql.query('INSERT INTO github_source_cache ("repoUrl",snapshot,"expiresAt") VALUES ($1,$2,clock_timestamp()+interval \'5 minutes\') ON CONFLICT ("repoUrl") DO UPDATE SET snapshot=EXCLUDED.snapshot,"expiresAt"=EXCLUDED."expiresAt"',[repoUrl,JSON.stringify(snapshot)]);
  return snapshot;
 }
-export const readRepository = readGitHubSources;

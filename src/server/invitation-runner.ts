@@ -8,7 +8,7 @@ import { dispatchInvitations, recordDispatchFailure } from './invitations';
 // and constraints, and the global flag only prevents this process from starting two timers.
 type RunnerState = { started: boolean; timer: ReturnType<typeof setTimeout> | null; stopped: boolean };
 const store = globalThis as { buckeyeInvitationRunner?: RunnerState; buckeyeInvitationOutageAt?: Date };
-export const INTERVAL_MS = 60_000;
+const INTERVAL_MS = 60_000;
 
 export async function runInvitationCheck() {
  let db: Awaited<ReturnType<typeof database>>;

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { P5IntroductionEditor } from "@/shared/p5-types";
-import { introductionShape } from "@/shared/p2-validation";
+import { sentencesSchema } from "@/shared/p5-validation";
 import { ApiRequestError, api, errorText, formatDateTime, useResource } from "@/lib/client";
 import { useIdentity } from "./app-shell";
 import { Feedback, Tags } from "./ui";
@@ -32,7 +32,7 @@ export function IntroductionPanel({ projectId, onConfirmed }: { projectId: strin
     window.addEventListener("focus", refresh);
     return () => { clearInterval(timer); window.removeEventListener("focus", refresh); };
   }, [pending, reload]);
-  const validation = introductionShape.sentences.safeParse(sentences);
+  const validation = sentencesSchema.safeParse(sentences);
   const issue = validation.success ? "" : validation.error.issues[0]?.message || "Check the introduction.";
   async function generate() {
     if (busy || pending) return;

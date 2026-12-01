@@ -83,7 +83,7 @@ Browser plugin及其browser技能未列出，因此按frontend-testing-debugging
 
 ## 复现工具
 
-源探针：[后端TS](evidence/p4-backend-probe.ts)、[页面JS](evidence/p4-ui-probe.cjs)。它们输出实际观察值，不是已修复后的assert测试；worker需另补会在旧代码失败的正式回归。
+源探针：[后端TS](https://github.com/BOWEN2491/buckeye-baton/blob/078e692cf2c904757793d03ffb4569520b59d2df/docs/evidence/p4-backend-probe.ts)、[页面JS](https://github.com/BOWEN2491/buckeye-baton/blob/078e692cf2c904757793d03ffb4569520b59d2df/docs/evidence/p4-ui-probe.cjs)。它们输出实际观察值，不是已修复后的assert测试；worker需另补会在旧代码失败的正式回归。
 
 在含P4源码/依赖的独立clone根目录执行`npx tsx docs/evidence/p4-backend-probe.ts`：只创建临时memory PGlite、模拟首次配置失败，结果写入未跟踪的.review目录（不要提交临时输出）。此脚本不需要模型、真实pg或用户env。
 

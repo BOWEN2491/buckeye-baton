@@ -18,7 +18,7 @@ export const qid = (n: number) => `${batch}-question-${String(n).padStart(2, '0'
 export const mid = (n: number) => `${batch}-mentor-${n}`;
 const postId = (n: number) => `${batch}-post-${String(n).padStart(2, '0')}`;
 const refId = (n: number) => `${batch}-referral-${n}`;
-export const mentors: User[] = [
+const mentors: User[] = [
  { id: mid(1), name: 'Emma Chen', role: 'mentor', headline: 'Fictional simulation mentor · frontend and accessibility', tags: [], expertise: ['front-end', 'brainstorming'] },
  { id: mid(2), name: 'Daniel Brooks', role: 'mentor', headline: 'Fictional simulation mentor · Java backend', tags: [], expertise: ['back-end'] },
  { id: mid(3), name: 'Priya Shah', role: 'mentor', headline: 'Fictional simulation mentor · Python and data', tags: [], expertise: ['algorithm', 'database'] },
@@ -58,7 +58,7 @@ const prompts = [
 ];
 
 function fixture(now: Date) {
- const projects = topics.map(([name, goal, tags], i) => {
+ const projects = topics.map(([name, goal], i) => {
   const n = i + 1;
   const status = n <= 8 ? 'ongoing' : n <= 14 ? 'finished' : 'paused';
   const reflection = { ...emptyReflection(), progress: `Fictional simulation: ${goal} A small local prototype is available.` };

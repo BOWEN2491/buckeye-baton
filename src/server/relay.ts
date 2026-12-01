@@ -1,7 +1,7 @@
 import { enqueueProject, enqueueQuestion } from './ai-jobs';
 import { browseProjects } from './introductions';
 import { randomUUID } from 'node:crypto';
-import type { Sql } from './db';
+import type { Sql, TransactionalSql } from './db';
 import * as v from './validation';
 import { z } from 'zod';
 import * as priority from './priority';
@@ -9,18 +9,16 @@ import { lockDispatch, notify } from './inbox';
 import { settlePickup } from './invitations';
 // Exact microsecond epoch as text, for P3 tie-breaks across questions (public dates stay millisecond ISO).
 const exactUs = `(extract(epoch FROM "createdAt") * 1000000)::bigint::text AS "createdAtUs"`;
-import { fail, json, rows, one, role, parse, insert } from './http';
+import { fail, json, rows, one, role, parse, insert, countProjectSuccessors, toIsoString } from './http';
 import type { User } from '../shared/types';
 import type { QuestionState, QuestionThread, RelayLink, RelayProjectDetail, Workbench } from '../shared/relay-types';
 
 type Row = Record<string, any>;
-interface Storage extends Sql { transaction<T>(fn: (sql: Sql) => Promise<T>): Promise<T> }
-const iso = (value: unknown) => value instanceof Date ? value.toISOString() : value as string;
 const isUniqueViolation = (error: unknown) => (error as { code?: string })?.code === '23505';
 
 async function link(sql: Sql, relation: Row, projectId: string): Promise<RelayLink> {
  const project = (await browseProjects(sql,[await one(sql, 'projects', projectId)]))[0];
- return { project: project as never, owner: await one(sql, 'users', project.ownerId) as never, pickupType: relation.pickupType, goal: relation.goal, pickedUpAt: iso(relation.createdAt) };
+ return { project: project as never, owner: await one(sql, 'users', project.ownerId) as never, pickupType: relation.pickupType, goal: relation.goal, pickedUpAt: toIsoString(relation.createdAt) };
 }
 
 export async function projectDetail(sql: Sql, id: string): Promise<RelayProjectDetail> {
@@ -34,7 +32,7 @@ export async function projectDetail(sql: Sql, id: string): Promise<RelayProjectD
 }
 
 // Creates the successor project and its relation in one transaction; (ownerId, requestId) makes retries idempotent.
-export async function pickup(req: Request, db: Storage, user: User, sourceId: string) {
+export async function pickup(req: Request, db: TransactionalSql, user: User, sourceId: string) {
  role(user, 'student');
  const input = await parse(req, v.pickupInput);
  const attempt = () => db.transaction(async sql => {
@@ -80,10 +78,10 @@ export async function threads(sql: Sql, where: string, params: unknown[]): Promi
   const own = posts.filter(p => p.questionId === q.id);
   const referral = referrals.get(q.id);
   const result: QuestionThread = {
-   question: { id: q.id, projectId: q.projectId, authorId: q.authorId, title: q.title, body: q.body, wantsMentor: q.wantsMentor, dueAt: q.dueAt === null ? null : iso(q.dueAt), createdAt: iso(q.createdAt) },
+   question: { id: q.id, projectId: q.projectId, authorId: q.authorId, title: q.title, body: q.body, wantsMentor: q.wantsMentor, dueAt: q.dueAt === null ? null : toIsoString(q.dueAt), createdAt: toIsoString(q.createdAt) },
    author: users.get(q.authorId)!,
-   posts: own.map(p => ({ id: p.id, questionId: p.questionId, authorId: p.authorId, body: p.body, kind: p.kind, createdAt: iso(p.createdAt), author: users.get(p.authorId)! })),
-   referral: referral ? { id: referral.id, questionId: referral.questionId, staffId: referral.staffId, mentorId: referral.mentorId, reason: referral.reason, createdAt: iso(referral.createdAt), staff: users.get(referral.staffId)!, mentor: users.get(referral.mentorId)! } : null,
+   posts: own.map(p => ({ id: p.id, questionId: p.questionId, authorId: p.authorId, body: p.body, kind: p.kind, createdAt: toIsoString(p.createdAt), author: users.get(p.authorId)! })),
+   referral: referral ? { id: referral.id, questionId: referral.questionId, staffId: referral.staffId, mentorId: referral.mentorId, reason: referral.reason, createdAt: toIsoString(referral.createdAt), staff: users.get(referral.staffId)!, mentor: users.get(referral.mentorId)! } : null,
    state: threadState(q, own, referral),
   };
   priority.recordExactTimes(result, q.createdAtUs, own.map(p => [p.id, p.createdAtUs]));
@@ -98,7 +96,7 @@ export async function listQuestions(db: Sql, projectId: string) {
 }
 
 // P4: each successful write and its Activity notifications commit or roll back together.
-export async function askQuestion(req: Request, db: Storage, user: User, projectId: string) {
+export async function askQuestion(req: Request, db: TransactionalSql, user: User, projectId: string) {
  role(user, 'student');
  await one(db, 'projects', projectId);
  const input = await parse(req, v.questionInput);
@@ -113,7 +111,7 @@ export async function askQuestion(req: Request, db: Storage, user: User, project
  }), 201);
 }
 
-export async function addPost(req: Request, db: Storage, user: User, questionId: string) {
+export async function addPost(req: Request, db: TransactionalSql, user: User, questionId: string) {
  (await rows(db, 'SELECT id FROM project_questions WHERE id=$1', [questionId]))[0] ?? fail(404, 'NOT_FOUND', 'Question not found');
  const input = await parse(req, v.postInput);
  return json(await db.transaction(async sql => {
@@ -133,7 +131,7 @@ export async function addPost(req: Request, db: Storage, user: User, questionId:
  }), 201);
 }
 
-export async function refer(req: Request, db: Storage, user: User, questionId: string) {
+export async function refer(req: Request, db: TransactionalSql, user: User, questionId: string) {
  role(user, 'staff');
  const question = (await rows(db, 'SELECT * FROM project_questions WHERE id=$1', [questionId]))[0] ?? fail(404, 'NOT_FOUND', 'Question not found');
  const input = await parse(req, v.projectReferralInput);
@@ -154,7 +152,7 @@ export async function refer(req: Request, db: Storage, user: User, questionId: s
  } catch (error) { if (isUniqueViolation(error)) alreadyReferred(); throw error; }
 }
 
-export async function deletePost(db: Storage, user: User, postId: string) {
+export async function deletePost(db: TransactionalSql, user: User, postId: string) {
  return json(await db.transaction(async sql => {
   await lockDispatch(sql);
   const post = (await rows(sql, 'SELECT post.*, project."ownerId" AS "projectOwnerId" FROM project_posts post JOIN project_questions question ON question.id=post."questionId" JOIN projects project ON project.id=question."projectId" WHERE post.id=$1 FOR UPDATE OF post', [postId]))[0] ?? fail(404, 'NOT_FOUND', 'Comment not found');
@@ -185,7 +183,7 @@ export async function workbench(db: Sql, user: User, sort?: 'priority' | 'oldest
 
 // Batch facts for P3 scoring: successor counts over all relations and shared threads per project.
 async function priorityFacts(db: Sql, projectIds: string[]) {
- const counts = new Map((await rows(db, 'SELECT "sourceProjectId" AS id, count(*)::int AS n FROM project_relations WHERE "sourceProjectId" = ANY($1::text[]) GROUP BY "sourceProjectId"', [projectIds])).map(r => [r.id, r.n as number]));
+ const counts = await countProjectSuccessors(db, projectIds);
  const byProject = new Map<string, QuestionThread[]>();
  for (const t of await threads(db, '"projectId" = ANY($1::text[])', [projectIds])) byProject.set(t.question.projectId, [...(byProject.get(t.question.projectId) ?? []), t]);
  return { successors: (id: string) => counts.get(id) ?? 0, threadsOf: (id: string) => byProject.get(id) ?? [] };
@@ -211,7 +209,7 @@ export async function projectPriorityDetail(db: Sql, id: string) {
 }
 
 // Only the asker may change or clear the hoped-for reply date; nothing else on the question changes.
-export async function updateDueAt(req: Request, db: Storage, user: User, questionId: string) {
+export async function updateDueAt(req: Request, db: TransactionalSql, user: User, questionId: string) {
  const question = (await rows(db, 'SELECT * FROM project_questions WHERE id=$1', [questionId]))[0] ?? fail(404, 'NOT_FOUND', 'Question not found');
  if (user.role !== 'student' || question.authorId !== user.id) fail(403, 'FORBIDDEN', 'Only the student who asked this question can change its reply date');
  const input = await parse(req, z.object({ dueAt: v.dueAt }).strict());
@@ -224,11 +222,20 @@ export async function updateDueAt(req: Request, db: Storage, user: User, questio
 }
 
 // Staff-wide Awaiting reply counts; same thread state as the Mentor workbench above.
+export async function countAwaitingRepliesByMentor(sql: Sql): Promise<Map<string, number>> {
+ const referred = await threads(sql, 'id IN (SELECT "questionId" FROM project_referrals)', []);
+ const counts = new Map<string, number>();
+ for (const thread of referred) {
+  if (thread.state !== 'awaiting_reply') continue;
+  const mentorId = thread.referral!.mentorId;
+  counts.set(mentorId, (counts.get(mentorId) ?? 0) + 1);
+ }
+ return counts;
+}
+
 export async function mentorWorkload(db: Sql, user: User) {
  role(user, 'staff');
  const mentors = await rows(db, "SELECT * FROM users WHERE role='mentor' ORDER BY name, id");
- const referred = await threads(db, 'id IN (SELECT "questionId" FROM project_referrals)', []);
- const counts = new Map<string, number>();
- for (const t of referred) if (t.state === 'awaiting_reply') counts.set(t.referral!.mentorId, (counts.get(t.referral!.mentorId) ?? 0) + 1);
+ const counts = await countAwaitingRepliesByMentor(db);
  return json({ items: mentors.map(m => ({ mentor: m, awaitingReply: counts.get(m.id) ?? 0 })), asOf: new Date().toISOString() });
 }

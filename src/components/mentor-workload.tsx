@@ -11,7 +11,7 @@ const invalidated = "buckeye-baton:mentor-workload-invalidated";
 export function invalidateMentorWorkload() {
   window.dispatchEvent(new Event(invalidated));
 }
-export function useMentorWorkload() {
+function useMentorWorkload() {
   const { userId } = useIdentity();
   const resource = useResource<MentorWorkloadResult>("/mentors/workload", userId);
   const { reload } = resource;

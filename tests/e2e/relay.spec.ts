@@ -26,10 +26,6 @@ async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 const unavailable = { status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'UNAVAILABLE', message: 'Storage is temporarily unavailable.' } }) };
-function localDay(offsetDays: number) {
-  const d = new Date(Date.now() + offsetDays * 86400000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 const thread = (page: Page, title: string) => page.getByRole('article', { name: title, exact: true });
 
 test('four identities complete pickup, question, referral, replies, follow-up and status update', async ({ page }) => {

@@ -26,10 +26,6 @@ async function identity(page: Page, id: string) {
 async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
-function localDay(offsetDays: number) {
-  const d = new Date(Date.now() + offsetDays * 86400000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 const fixtureTitle = 'Study Room Finder Pilot';
 const fixtureQuestion = 'How fresh must room data be before students trust it?';
 const fixturePath = '/projects/p3-old-paused';

@@ -236,7 +236,6 @@ test('P3 R1 scenario A: never-replied questions 100 µs apart order by exact cre
  try {
   const db = await database();
   const insertQuestion = (id: string, projectId: string, createdAt: string) => db.query('INSERT INTO project_questions (id,"projectId","authorId",title,body,"wantsMentor","dueAt","createdAt") VALUES ($1,$2,$3,$4,$5,true,NULL,$6)', [id, projectId, 'student-mia', `Question ${id}`, '', createdAt]);
-  const insertPost = (id: string, questionId: string, kind: string, author: string, createdAt: string) => db.query('INSERT INTO project_posts (id,"questionId","authorId",body,kind,"createdAt") VALUES ($1,$2,$3,$4,$5,$6)', [id, questionId, author, kind, kind, createdAt]);
   const ids = (list: any[], only: string[]) => list.map(t => t.question.id).filter(id => only.includes(id));
   const staffQueue = async (sort: string) => (await request('workbench', undefined, 'GET', 'staff-kevin', undefined, `?sort=${sort}`)).data;
   const reasonQuestion = async (projectId: string) => [...new Set((await detail(projectId)).priority.reasons.map((r: any) => r.questionId))];

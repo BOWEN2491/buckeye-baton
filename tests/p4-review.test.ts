@@ -82,7 +82,7 @@ test('P4 R3: a failed database start does not stop the runner; it recovers and r
  }
 });
 
-test('P4 R3: a check that rejects keeps the interval; stopping during a check prevents rescheduling', async () => {
+test('P4 R3: slow checks do not overlap, recover after failures, and stop without rescheduling', async () => {
  const unhandled: unknown[] = [];
  const onUnhandled = (reason: unknown) => unhandled.push(reason);
  process.on('unhandledRejection', onUnhandled);
@@ -90,9 +90,9 @@ test('P4 R3: a check that rejects keeps the interval; stopping during a check pr
   let runs = 0, active = 0, maxActive = 0;
   startInvitationRunner(15, async () => {
    runs++; active++; maxActive = Math.max(maxActive, active);
-   try { await wait(5); if (runs <= 2) throw new Error('injected check failure'); } finally { active--; }
+   try { await wait(30); if (runs <= 2) throw new Error('injected check failure'); } finally { active--; }
   });
-  await wait(200);
+  await wait(300);
   stopInvitationRunner();
   assert.ok(runs >= 4, `kept running after failures (${runs})`); assert.equal(maxActive, 1);
   // Stop while a check is in progress: no further check is scheduled.

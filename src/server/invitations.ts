@@ -1,18 +1,16 @@
 import { browseProjects } from './introductions';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { Sql } from './db';
-import { fail, json, rows, parse, role } from './http';
+import type { Sql, TransactionalSql } from './db';
+import { fail, json, rows, parse, role, countProjectSuccessors, toIsoString } from './http';
 import * as priority from './priority';
 import { lockDispatch } from './inbox';
 import type { User } from '../shared/types';
 import type { InvitationItem, InvitationKind, InvitationRunnerStatus, InvitationStatus, MatchEvidence } from '../shared/p4-types';
 
 type Row = Record<string, any>;
-interface Storage extends Sql { transaction<T>(fn: (sql: Sql) => Promise<T>): Promise<T> }
-const iso = (value: unknown) => value instanceof Date ? value.toISOString() : value as string;
 const HOUR = 3_600_000, DAY = 24 * HOUR;
-export const PICKUP_AGE = 14 * DAY, EXPIRY = 7 * DAY;
+const PICKUP_AGE = 14 * DAY, EXPIRY = 7 * DAY;
 
 // Production uses database time after the lock is taken; tests inject a fixed clock (internal only).
 let testClock: (() => Date) | null = null;
@@ -26,13 +24,10 @@ const pickupKey = (projectId: string) => `invite:pickup:${projectId}`;
 
 // ---- Targets: computed from shared threads and project facts, never a second state machine. ----
 interface Target { kind: InvitationKind; eventKey: string; cycleKey: string; project: Row; score: number; timeKey: bigint; id: string }
-async function successorCounts(sql: Sql, ids: string[]) {
- return new Map((await rows(sql, 'SELECT "sourceProjectId" AS id, count(*)::int AS n FROM project_relations WHERE "sourceProjectId" = ANY($1::text[]) GROUP BY "sourceProjectId"', [ids])).map(r => [r.id, r.n as number]));
-}
 const projectsSql = `SELECT *, (extract(epoch FROM "createdAt") * 1000000)::bigint::text AS "createdAtUs" FROM projects`;
 async function eligibleTargets(sql: Sql, now: Date): Promise<Target[]> {
  const projects = await browseProjects(sql, await rows(sql, projectsSql));
- const succ = await successorCounts(sql, projects.map(p => p.id));
+ const succ = await countProjectSuccessors(sql, projects.map(p => p.id));
  const targets: Target[] = [];
  for (const p of projects) {
   const pickup = priority.noPickup(p as never, succ.get(p.id) ?? 0, now);
@@ -72,7 +67,7 @@ async function candidates(sql: Sql, target: Target): Promise<Candidate[]> {
 async function validity(sql: Sql, items: Row[]) {
  const projectIds = [...new Set(items.map(i => i.projectId))];
  const projects = new Map((await browseProjects(sql,await rows(sql, 'SELECT * FROM projects WHERE id = ANY($1::text[])', [projectIds]))).map(p => [p.id, p]));
- const succ = await successorCounts(sql, projectIds);
+ const succ = await countProjectSuccessors(sql, projectIds);
  return (i: Row) => i.invitationKind === 'pickup' && projects.get(i.projectId)?.status === 'paused' && (projects.get(i.projectId)?.introduction?.topics?.length ?? 0)>0 && !(succ.get(i.projectId) ?? 0);
 }
 export async function effectiveStatuses(sql: Sql, items: Row[], now: Date): Promise<Map<string, InvitationStatus>> {
@@ -86,14 +81,14 @@ export async function effectiveStatuses(sql: Sql, items: Row[], now: Date): Prom
  return out;
 }
 // Persist expired/cancelled for pending invitations (optionally only some targets), inside the caller's locked transaction.
-export async function settleInvitations(sql: Sql, now: Date, eventKeys?: string[]) {
+async function settleInvitations(sql: Sql, now: Date, eventKeys?: string[]) {
  const pending = await rows(sql, `SELECT * FROM inbox_items WHERE kind='invitation' AND status='pending'${eventKeys ? ' AND "eventKey" = ANY($1::text[])' : ''}`, eventKeys ? [eventKeys] : []);
  const statuses = await effectiveStatuses(sql, pending, now);
  for (const i of pending) { const s = statuses.get(i.id); if (s && s !== 'pending') await sql.query('UPDATE inbox_items SET status=$2 WHERE id=$1 AND status=\'pending\'', [i.id, s]); }
 }
 export const settlePickup = async (sql: Sql, projectId: string) => settleInvitations(sql, await inboxNow(sql), [pickupKey(projectId)]);
 
-export function reasonText(kind: InvitationKind, evidence: { kind: MatchEvidence['kind'] }[], tags: string[]) {
+function reasonText(evidence: { kind: MatchEvidence['kind'] }[], tags: string[]) {
  const list = tags.join(', ');
  if (evidence.some(e => e.kind === 'mentor_reply') && !evidence.some(e => e.kind === 'shared_experience')) return `You previously replied as a mentor on a ${list} project.`;
  return `You shared a finished project about ${list}. This project uses ${list} too.`;
@@ -109,10 +104,10 @@ export async function invitationView(sql: Sql, items: Row[], now: Date): Promise
   const status = statuses.get(i.id)!;
   const evidence: MatchEvidence[] = (i.evidence ?? []).map((e: Row) => ({ projectId: e.projectId, projectTitle: titles.get(e.projectId) ?? 'Project', kind: e.kind }));
   out.set(i.id, {
-   id: i.id, kind: 'invitation', createdAt: iso(i.createdAt), readAt: i.readAt ? iso(i.readAt) : null, projectId: i.projectId, projectTitle: titles.get(i.projectId) ?? 'Project', questionId: i.questionId,
+   id: i.id, kind: 'invitation', createdAt: toIsoString(i.createdAt), readAt: i.readAt ? toIsoString(i.readAt) : null, projectId: i.projectId, projectTitle: titles.get(i.projectId) ?? 'Project', questionId: i.questionId,
    href: i.invitationKind === 'pickup' ? `/projects/${encodeURIComponent(i.projectId)}` : `/projects/${encodeURIComponent(i.projectId)}#q-${encodeURIComponent(i.questionId)}`,
-   invitationKind: i.invitationKind, status, expiresAt: iso(i.expiresAt), respondedAt: i.respondedAt ? iso(i.respondedAt) : null,
-   actionable: status === 'pending' || (status === 'accepted' && valid(i)), matchedTags: i.matchedTags ?? [], evidence, reason: reasonText(i.invitationKind, evidence, i.matchedTags ?? []),
+   invitationKind: i.invitationKind, status, expiresAt: toIsoString(i.expiresAt), respondedAt: i.respondedAt ? toIsoString(i.respondedAt) : null,
+   actionable: status === 'pending' || (status === 'accepted' && valid(i)), matchedTags: i.matchedTags ?? [], evidence, reason: reasonText(evidence, i.matchedTags ?? []),
   });
  }
  return out;
@@ -120,7 +115,7 @@ export async function invitationView(sql: Sql, items: Row[], now: Date): Promise
 
 // ---- Dispatch: one locked transaction, database time, persistent limits and permanent de-duplication. ----
 const count = async (sql: Sql, where: string, params: unknown[]) => (await rows(sql, `SELECT count(*)::int AS n FROM inbox_items WHERE kind='invitation' AND "invitationKind"='pickup' AND ${where}`, params))[0].n as number;
-export async function dispatchInvitations(db: Storage) {
+export async function dispatchInvitations(db: TransactionalSql) {
  return db.transaction(async sql => {
   await lockDispatch(sql);
   const now = await inboxNow(sql);
@@ -148,7 +143,7 @@ export async function dispatchInvitations(db: Storage) {
  });
 }
 // `at` lets the runner record an earlier database outage once storage is reachable again.
-export async function recordDispatchFailure(db: Storage, at?: Date) {
+export async function recordDispatchFailure(db: TransactionalSql, at?: Date) {
  await db.transaction(async sql => {
   await lockDispatch(sql);
   await sql.query(`UPDATE invitation_dispatch_state SET "lastFailureAt"=$1, error='DISPATCH_FAILED' WHERE id='singleton'`, [at ?? await inboxNow(sql)]);
@@ -156,7 +151,7 @@ export async function recordDispatchFailure(db: Storage, at?: Date) {
 }
 
 // ---- Recipient actions. ----
-export async function respond(req: Request, db: Storage, user: User, id: string) {
+export async function respond(req: Request, db: TransactionalSql, user: User, id: string) {
  const input = await parse(req, z.object({ action: z.enum(['accept', 'ignore'], { error: 'action must be accept or ignore' }) }).strict());
  const outcome = await db.transaction(async sql => {
   await lockDispatch(sql);
@@ -176,7 +171,7 @@ export async function respond(req: Request, db: Storage, user: User, id: string)
  return json((await invitationView(db, [outcome.row], outcome.now)).get(outcome.row.id));
 }
 
-export async function setPreferences(req: Request, db: Storage, user: User) {
+export async function setPreferences(req: Request, db: TransactionalSql, user: User) {
  const input = await parse(req, z.object({ automaticInvitations: z.boolean({ error: 'automaticInvitations must be true or false' }) }).strict());
  await db.transaction(async sql => {
   await lockDispatch(sql);
@@ -194,17 +189,17 @@ export async function interestedHelpers(db: Sql, user: User, questionId: string)
  return json([]);
 }
 
-export function runnerEnabled() {
+function runnerEnabled() {
  return !!(globalThis as { buckeyeInvitationRunner?: { started: boolean } }).buckeyeInvitationRunner?.started;
 }
 export async function runnerStatus(db: Sql, user: User) {
  role(user, 'staff');
  const row = (await rows(db, `SELECT * FROM invitation_dispatch_state WHERE id='singleton'`))[0];
  const mode = process.env.INVITATION_DISPATCH_MODE === 'scheduler' ? 'scheduler' : 'process';
- const lastCompletedAt = row?.lastCompletedAt ? iso(row.lastCompletedAt) : null;
+ const lastCompletedAt = row?.lastCompletedAt ? toIsoString(row.lastCompletedAt) : null;
  const elapsed = mode === 'scheduler' && lastCompletedAt !== null
   ? (await inboxNow(db)).getTime() - Date.parse(lastCompletedAt)
   : Infinity;
  const enabled = mode === 'process' ? runnerEnabled() : elapsed >= 0 && elapsed <= 180_000;
- return json({ mode, enabled, intervalSeconds: 60, lastCompletedAt, lastFailureAt: row?.lastFailureAt ? iso(row.lastFailureAt) : null, error: row?.error ?? null } satisfies InvitationRunnerStatus);
+ return json({ mode, enabled, intervalSeconds: 60, lastCompletedAt, lastFailureAt: row?.lastFailureAt ? toIsoString(row.lastFailureAt) : null, error: row?.error ?? null } satisfies InvitationRunnerStatus);
 }

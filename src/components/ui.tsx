@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { Project } from "@/shared/types";
-import type { PublishedIntroduction } from "@/shared/p2-types";
 import type { P5PublishedIntroduction } from "@/shared/p5-types";
 import type { ProjectPriority } from "@/shared/p3-types";
 import { PriorityReasons } from "./priority";
@@ -74,12 +73,11 @@ export function ProjectCard({
   priority,
 }: {
   project: Project;
-  introduction?: PublishedIntroduction | null;
+  introduction?: P5PublishedIntroduction | null;
   priority?: ProjectPriority;
 }) {
   // A confirmed introduction replaces the authored summary/tags on the card only while it is current.
-  const candidate = introduction as P5PublishedIntroduction | null | undefined;
-  const intro = candidate?.version === 5 && !candidate.stale ? candidate : null;
+  const intro = introduction?.version === 5 && !introduction.stale ? introduction : null;
   return (
     <article className="project-card">
       <div className="card-top">

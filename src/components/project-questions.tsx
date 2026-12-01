@@ -11,7 +11,7 @@ import { MentorSelect, invalidateMentorWorkload } from "./mentor-workload";
 import type { QuestionPriority } from "@/shared/p3-types";
 import { PriorityReasons, invalidateProjectPriority, useProjectPriority } from "./priority";
 
-export function stateLabel(thread: QuestionThread) {
+function stateLabel(thread: QuestionThread) {
   const mentor = thread.referral?.mentor.name;
   switch (thread.state) {
     case "discussion":

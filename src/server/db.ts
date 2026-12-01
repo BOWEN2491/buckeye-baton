@@ -3,7 +3,8 @@ import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 export interface Sql { query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }> }
-interface Database extends Sql { transaction<T>(fn: (sql: Sql) => Promise<T>): Promise<T>; close(): Promise<void>; mode: string }
+export interface TransactionalSql extends Sql { transaction<T>(work: (sql: Sql) => Promise<T>): Promise<T> }
+interface Database extends TransactionalSql { close(): Promise<void>; mode: string }
 const globalDb = globalThis as typeof globalThis & { passItOnDb?: Promise<Database> };
 export async function database(): Promise<Database> {
   return globalDb.passItOnDb ??= connect().catch(error => { delete globalDb.passItOnDb; throw error; });

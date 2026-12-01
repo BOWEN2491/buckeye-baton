@@ -47,7 +47,7 @@ Browser plugin及其browser技能未列出，沿用仓库Playwright和独立页�
 
 ### 可执行补充探针
 
-[后端TS](evidence/p4-recheck-backend-probe.ts)、[页面JS](evidence/p4-recheck-ui-probe.cjs)。在含P4源码和依赖的独立clone运行，不能在旧P3/3000或用户库上执行。后端`npx tsx docs/evidence/p4-recheck-backend-probe.ts`只用memory库。页面需启动自己的生产构建、临时SQL和空闲端口，设`P4_REVIEW_BASE_URL`后`node docs/evidence/p4-recheck-ui-probe.cjs`，结果/截图写未跟踪的.review目录（不要提交临时输出）。它明确等待被延迟的分页Response.finished后再记录卡死，排除“只是请求仍未结束”。
+[后端TS](https://github.com/BOWEN2491/buckeye-baton/blob/078e692cf2c904757793d03ffb4569520b59d2df/docs/evidence/p4-recheck-backend-probe.ts)、[页面JS](https://github.com/BOWEN2491/buckeye-baton/blob/078e692cf2c904757793d03ffb4569520b59d2df/docs/evidence/p4-recheck-ui-probe.cjs)。在含P4源码和依赖的独立clone运行，不能在旧P3/3000或用户库上执行。后端`npx tsx docs/evidence/p4-recheck-backend-probe.ts`只用memory库。页面需启动自己的生产构建、临时SQL和空闲端口，设`P4_REVIEW_BASE_URL`后`node docs/evidence/p4-recheck-ui-probe.cjs`，结果/截图写未跟踪的.review目录（不要提交临时输出）。它明确等待被延迟的分页Response.finished后再记录卡死，排除“只是请求仍未结束”。
 
 ### 门槛更新
 

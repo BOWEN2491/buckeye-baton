@@ -23,7 +23,6 @@ function activityTitle(i: ActivityItem) {
   if (i.postKind === "follow_up") return `${who} asked a follow-up`;
   return `${who} commented on “${i.questionTitle ?? "a question"}”`;
 }
-const invitationTitle = (_i: InvitationItem) => "A paused project could use your experience";
 
 // Same meaning as the server's unreadCount: unread Activity, or an unread invitation that is still
 // pending. Cancelled or expired invitations stay visible as history but are not shown as unread.
@@ -31,8 +30,9 @@ const countsAsUnread = (item: InboxItem) => !item.readAt && (item.kind === "acti
 
 function Item({ item, onOpen, onRead, onRespond, busy }: { item: InboxItem; onOpen: (item: InboxItem) => void; onRead: (item: InboxItem) => void; onRespond: (item: InvitationItem, action: "accept" | "ignore") => void; busy: boolean }) {
   const unread = countsAsUnread(item);
+  const title = item.kind === "activity" ? activityTitle(item) : "A paused project could use your experience";
   return (
-    <li className={unread ? "inbox-item unread" : "inbox-item"} aria-label={item.kind === "activity" ? activityTitle(item) : invitationTitle(item)}>
+    <li className={unread ? "inbox-item unread" : "inbox-item"} aria-label={title}>
       <div className="inbox-meta">
         <span className={`inbox-kind ${item.kind}`}>{item.kind === "activity" ? "Activity" : "Invitation"}</span>
         {unread && <span className="inbox-unread">Unread</span>}
@@ -40,7 +40,7 @@ function Item({ item, onOpen, onRead, onRespond, busy }: { item: InboxItem; onOp
           {item.kind === "activity" ? item.actor.name : "Buckeye Baton"} · {formatDateTime(item.createdAt)}
         </span>
       </div>
-      <h3>{item.kind === "activity" ? activityTitle(item) : invitationTitle(item)}</h3>
+      <h3>{title}</h3>
       <p className="metadata">
         {item.projectTitle}
         {item.kind === "activity" && item.questionTitle ? ` · “${item.questionTitle}”` : ""}
